@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
+import { ruleDeclarations, topLevelBlocks, withoutComments } from "../../../theme/css-source";
 import { buildColorScale, COLOR_PALETTE, OTHER_COLOR, PLACEHOLDER_COLOR } from "./colorScale";
 import { NO_SESSION } from "./facets";
 
@@ -14,7 +17,7 @@ test("with nothing chosen, up to ten values take ten different palette colours a
     const colours = [...scale.values()];
     expect(new Set(colours).size).toBe(n);
     expect(colours).not.toContain(OTHER_COLOR);
-    expect(colours.every((colour) => COLOR_PALETTE.includes(colour))).toBe(true);
+    expect(colours.every((colour) => COLOR_PALETTE.some((token) => token === colour))).toBe(true);
   }
 });
 
@@ -43,4 +46,34 @@ test("a chosen value the window does not hold takes no colour from the ones it d
   const scale = buildColorScale({ a: 5, b: 3 }, ["gone", "a"]);
   expect(scale.get("a")).toBe(COLOR_PALETTE[1]);
   expect(scale.get("b")).toBe(OTHER_COLOR);
+});
+
+// The list draws each colour as a `var()` of its token and the chart reads the token's value, so
+// each constant names a token `styles.css` declares in its `@theme static` block, which Tailwind
+// keeps whether or not a class names it, holding the hex the palette had before it moved there.
+test("every scale constant names a declared --color-series-* token matching its base hex", () => {
+  const declared = new Map(
+    topLevelBlocks(
+      withoutComments(readFileSync(join(import.meta.dir, "..", "..", "..", "styles.css"), "utf8"))
+    )
+      .filter(({ prelude }) => prelude.replace(/\s+/g, " ") === "@theme static")
+      .flatMap(({ body }) => ruleDeclarations(body))
+      .map(({ property, value }) => [property, value] as const)
+  );
+  const constants = [...COLOR_PALETTE, PLACEHOLDER_COLOR, OTHER_COLOR];
+  expect(constants.filter((token) => !token.startsWith("--color-series-"))).toEqual([]);
+  expect(constants.map((token) => declared.get(token))).toEqual([
+    "#38bdf8",
+    "#f472b6",
+    "#a3e635",
+    "#fb923c",
+    "#c084fc",
+    "#facc15",
+    "#2dd4bf",
+    "#f87171",
+    "#818cf8",
+    "#4ade80",
+    "#64748b",
+    "#a8a29e",
+  ]);
 });

@@ -3236,6 +3236,24 @@ test("inside NoTooltips every colour is one of the page's colours", async () => 
   expect(colourless).toEqual([]);
 });
 
+// The walk above reads a token of the dashboard's palette by its own name, as it reads a
+// palette shade: a planted `text-ink-muted` or `bg-surface` (`THEME_COLORS` roles) or
+// `bg-details-scrim` (a `THEME_TINTS` tint) on a shared control is no page colour, beside a page
+// colour that passes and the focus indicator, which is skipped.
+test("a dashboard token on an element is no page colour", () => {
+  const planted = document.createElement("span");
+  planted.className =
+    "text-page-ink text-ink-muted bg-surface bg-details-scrim focus-visible:ring-focus";
+  expect(offPageColours("the planted span", [planted])).toEqual({
+    colours: 4,
+    offenders: [
+      "the planted span: <span> text-ink-muted: no page colour",
+      "the planted span: <span> bg-surface: no page colour",
+      "the planted span: <span> bg-details-scrim: no page colour",
+    ],
+  });
+});
+
 // The page's typeface holds only the characters of `subset.sh`'s UNICODES, which the face's
 // `unicode-range` in styles.css repeats (`fonts/inter/subset.test.ts` holds the two equal). A
 // character outside them is drawn in a face of the reader's own machine, at that face's width,

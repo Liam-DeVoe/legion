@@ -8,6 +8,7 @@ import { surfaceMutedHoverBg } from "../../theme/classes";
 import { surfaceBg, surfaceMutedBg } from "../../theme/shell-classes";
 import { KeymapProvider } from "../shell/KeymapProvider";
 import { appKeymap } from "../shell/keymap";
+import type { SeriesToken } from "./lib/colorScale";
 import { ROW_HEIGHT_PX } from "./lib/prList";
 import { PRList } from "./PRList";
 
@@ -81,14 +82,15 @@ function renderList(
   rows: DeliveryPR[],
   onSelect = (_id: string) => {},
   onSelectRun = (_id: number) => {},
-  selectedId?: string
+  selectedId?: string,
+  colorScale: ReadonlyMap<string, SeriesToken> = new Map()
 ) {
   return render(
     <KeymapProvider>
       <PRList
         allRepos={["acme/widgets"]}
         colorBy="repo"
-        colorScale={new Map()}
+        colorScale={colorScale}
         columnFilters={[]}
         counted
         facetCounts={{}}
@@ -265,6 +267,36 @@ test("an unselected row's hover shows on every cell, and a selected row keeps it
     for (const cell of picked.querySelectorAll("td")) {
       expect(cell).toHaveClass(...surfaceMutedBg.split(" "));
     }
+  } finally {
+    cleanup();
+    restore();
+  }
+});
+
+// Each row leads with its merge's dot, drawn in the `--color-series-*` token the window's colour
+// scale gives its value (here its repository), as a `var()` so the token's own value follows the
+// scheme; a value the scale holds no colour for takes the placeholder's grey token.
+test("renders merge colour dot with var(--color-series-*) and placeholder token", () => {
+  const restore = measureBoxAt(10 * ROW_HEIGHT_PX);
+  try {
+    renderList(
+      [base, { ...base, id: "acme/gadgets#2", number: 2, repo: "acme/gadgets" }],
+      undefined,
+      undefined,
+      undefined,
+      new Map<string, SeriesToken>([["acme/widgets", "--color-series-1"]])
+    );
+    const dots = Object.fromEntries(
+      [...document.querySelectorAll<HTMLElement>("[data-pr-row]")].map((row) => [
+        row.dataset.prRow ?? "",
+        row.querySelector<HTMLElement>("td:first-child [aria-hidden='true']")?.style
+          .backgroundColor,
+      ])
+    );
+    expect(dots).toEqual({
+      "acme/gadgets#2": "var(--color-series-placeholder)",
+      "acme/widgets#1": "var(--color-series-1)",
+    });
   } finally {
     cleanup();
     restore();
