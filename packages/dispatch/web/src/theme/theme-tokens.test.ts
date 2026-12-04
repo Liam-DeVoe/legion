@@ -9,7 +9,7 @@ import { topLevelBlocks } from "./css-source";
 import { isColorUtilityMatch, RAW_COLOR_PATTERN } from "./raw-color-pattern";
 
 /**
- * Each colour the web app draws comes from a `@theme` token of `styles.css` (dispatch://INFRA-7697):
+ * Each colour the web app draws comes from a `@theme` token of `styles.css`:
  * a token carries its light value, and its dark value in the dark scheme's `:root`, so no source
  * writes a `dark:` variant or a literal colour. This guard reads the web app's source as text and
  * refuses four things:
@@ -31,8 +31,7 @@ import { isColorUtilityMatch, RAW_COLOR_PATTERN } from "./raw-color-pattern";
  *
  * Comments are taken out first (`stripComments`), so prose may name what the guard refuses, and so
  * is the text of every regular expression, whose `#` and `rgba?\(` describe colours rather than
- * draw them. The file imports only modules that the base of dispatch://INFRA-7697 already has, so
- * it runs alone on that base.
+ * draw them. The file imports only the core theme helpers above, so it stays standalone.
  */
 
 const WEB_SRC_ROOT = join(import.meta.dir, "..");

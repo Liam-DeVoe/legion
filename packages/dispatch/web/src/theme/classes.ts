@@ -63,7 +63,7 @@ function registerText(
   CONTRAST_CHECKS.push({ background, description, foreground, minRatio });
 }
 
-/** Every class-role `@theme` token declared in `styles.css` (Table A of dispatch://INFRA-7697),
+/** Every class-role `@theme` token declared in `styles.css`, each named for its role,
  *  paired with the OKLCH swatches it draws in the light and dark schemes. Exported `ColorPair`
  *  constants and `CONTRAST_CHECKS` derive from this table so the stylesheet tokens and contrast
  *  checks share one source of truth. */
@@ -160,7 +160,7 @@ export const THEME_COLORS = {
   "status-ink": pair(P.SKY_950),
 } as const satisfies Readonly<Record<string, ColorPair>>;
 
-/** Table C tint tokens named directly by a class utility (translucent scrims, no OKLCH swatch). */
+/** The tint tokens a class utility names directly (translucent scrims, no OKLCH swatch). */
 export const THEME_TINTS = ["details-scrim"] as const;
 
 // ---------------------------------------------------------------------------------------------

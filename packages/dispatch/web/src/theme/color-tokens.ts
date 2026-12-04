@@ -7,8 +7,8 @@ import { useCallback, useRef, useSyncExternalStore } from "react";
 
 const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
-/** How many scheme changes the listeners of `subscribeToScheme` have seen: a snapshot read at the
- *  same count is still the scheme's. */
+/** A monotonic invalidation counter, bumped by `subscribeToScheme` on each subscription and on
+ *  each scheme change: a snapshot read at the same count is still the scheme's. */
 let schemeVersion = 0;
 
 /** The root element's computed style, or `undefined` where there is no document to read it from. */

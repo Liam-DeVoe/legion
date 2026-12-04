@@ -826,10 +826,10 @@ test("the palette's keyboard hints show for a pointer and not for a touch reader
   }
 });
 
-// CSS Highlight Inheritance (css-pseudo-4): `:root::highlight(dispatch-search)` paints no
-// highlight in engines that do not inherit `::highlight()` from `:root` to descendant elements
-// (measured on Firefox 157.0 at 69d63817). Exercises the `@firefox` and `@webkit` CSS custom
-// highlight inheritance clause in e2e/playwright.config.ts.
+// CSS Highlight Inheritance (css-pseudo-4): a `::highlight(dispatch-search)` rule on `:root` paints
+// no highlight in an engine that does not inherit `::highlight()` from `:root` to descendant
+// elements, as Firefox does not. Exercises the `@firefox` and `@webkit` CSS custom highlight
+// inheritance clause in e2e/playwright.config.ts.
 test("a search highlight in a document paints the highlight background in light and dark @firefox @webkit", async ({
   browser,
 }) => {

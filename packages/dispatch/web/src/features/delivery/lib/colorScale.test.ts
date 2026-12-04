@@ -50,7 +50,7 @@ test("a chosen value the window does not hold takes no colour from the ones it d
 
 // The list draws each colour as a `var()` of its token and the chart reads the token's value, so
 // each constant names a token `styles.css` declares in its `@theme static` block, which Tailwind
-// keeps whether or not a class names it, holding the hex the palette had before it moved there.
+// keeps whether or not a class names it, holding the series' 6-digit hex.
 test("every scale constant names a declared --color-series-* token matching its base hex", () => {
   const declared = new Map(
     themeTokenDeclarations(

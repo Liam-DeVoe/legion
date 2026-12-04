@@ -61,7 +61,7 @@ test("colorForLogin assigns each login a stable, valid CSS presence color", () =
 });
 
 // A peer accepts only a 6-digit hex (`collab-cursors.ts`'s `normalizeColor`), so each of the six
-// presence slots reads its `--color-presence-*` token as exactly the hex it had before the move.
+// presence slots reads its `--color-presence-*` token as exactly its `#rrggbb` value.
 // One login per slot, in slot order, by `colorForLogin`'s hash: `(hash * 31 + code) | 0` over
 // the login's characters, slot `Math.abs(hash) % 6`.
 test("colorForLogin maps each of the six slots to its exact base #rrggbb hex from --color-presence-* tokens", () => {

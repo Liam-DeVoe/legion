@@ -61,8 +61,8 @@
   height: var(--foot-clearance);
 }
 
-/* The app's colour tokens (dispatch://INFRA-7697), each named for what it is: every colour a class
-   of `theme/classes.ts` or `theme/shell-classes.ts` draws, and every colour of this file's own
+/* The app's colour tokens, each named for what it is: every colour a class of
+   `theme/classes.ts` or `theme/shell-classes.ts` draws, and every colour of this file's own
    rules. A class names a token (`bg-surface`, `text-ink-primary`) and a rule reads one
    (`var(--color-root-ink)`); the dark scheme's `:root` below sets the value behind each name that
    changes with the scheme, so neither names a scheme of its own. `theme/classes.ts`'s
@@ -173,8 +173,9 @@
   --color-contents-shadow: rgb(0 0 0 / 0.2); /* pure-black at 20% alpha */
   --color-sheet-shadow: rgb(15 23 42 / 0.08); /* slate-900-v3 at 8% alpha */
 
-  /* The colours of Markdown's `prose`, which `.dispatch-markdown` reads below: `prose-slate`'s
-     own, with the app's link blue, and in the dark scheme those its invert draws. */
+  /* The colours of Markdown's `prose`, which `.dispatch-markdown` reads below: Tailwind
+     Typography's slate scale with the app's link blue. The dark scheme's `:root` overrides each
+     with its inverted slate colour and the dark link blue. */
   --color-prose-link: #0069a8; /* sky-700 */
   --color-prose-counters: var(--color-slate-500);
   --color-prose-bullets: var(--color-slate-300);
@@ -212,8 +213,8 @@
 /* The colours a script reads with `getComputedStyle` (the delivery charts' axes, marks and series,
    and a collaborator's presence colour), and the two class roles that only a contrast check of
    `theme/classes.ts` reads. `static` keeps each in the built stylesheet, though no class names
-   it. A script's token is the 6-digit hex it drew before: the charts' library parses no
-   `oklch()`, and a presence colour reaches the other collaborators as `#rrggbb`. */
+   it. A script's token is a 6-digit hex: the charts' library parses no `oklch()`, and a presence
+   colour reaches the other collaborators as `#rrggbb`. */
 @theme static {
   --color-chart-axis: #cbd5e1; /* slate-300-v3 */
   --color-chart-label: #64748b; /* slate-500-v3 */
@@ -1359,12 +1360,12 @@ html:has([data-issue-page])
 }
 
 /* `ProofDocument.tsx` (`setSearchHighlights`) registers `dispatch-search` ranges inside
-   `.dispatch-doc`. Firefox 157 does not inherit `::highlight()` styles from `:root` or an
-   ancestor element, so the descendant selector `.dispatch-doc ::highlight(dispatch-search)` is
-   required for Chromium, WebKit, and Firefox to paint the highlight. Scoping under `.dispatch-doc`
-   avoids matching bare `::highlight(...)` (`*::highlight(...)`) with `var(--color-...)` on
-   elements outside `.dispatch-doc`, preventing extra style recalculations under
-   `html:has([data-issue-page])`. */
+   `.dispatch-doc`. Firefox does not inherit `::highlight()` styles from `:root` or an ancestor
+   element, so the rule matches each element inside `.dispatch-doc` itself. It is scoped under
+   `.dispatch-doc` rather than written bare (`::highlight(...)`, which is `*::highlight(...)`), so
+   no element outside `.dispatch-doc` matches a universal selector and recalculates its style for
+   it under `html:has([data-issue-page])` (`e2e/issue-page-d.e2e.ts`, "adding one row to a page
+   of many rows"). */
 .dispatch-doc ::highlight(dispatch-search) {
   background-color: var(--color-search-highlight);
   color: var(--color-root-ink);

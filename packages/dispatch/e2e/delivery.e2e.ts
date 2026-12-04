@@ -293,7 +293,7 @@ test("clicking a pipeline failure shows its failed job in red and every job's re
 
 // The chart draws on a canvas, so no class follows the scheme for it: it reads each colour from
 // its `styles.css` token, and reads them again and redraws when the scheme changes. Each colour is
-// the hex the chart drew before the move to tokens; a merge dot is one of the twelve series hexes.
+// the 6-digit hex its token holds; a merge dot is one of the twelve series hexes.
 test("delivery timeline reads theme tokens and updates colours on scheme change", async ({
   browser,
 }) => {

@@ -113,7 +113,8 @@ export const GRAY_400 = swatch("gray-400", 0.707, 0.022, 261.325);
 /**
  * The colours `styles.css` writes as hex or `rgb()` that no Tailwind v4 shade renders. A `-v3`
  * swatch is a Tailwind v3 hex constant: the delivery charts and a collaborator's presence read
- * their tokens as the exact hex each drew before, and the margin sheet's shadow is v3's
+ * their tokens as 6-digit hex, since the charts' library parses no `oklch()` and a presence
+ * colour reaches the other collaborators as `#rrggbb`, and the margin sheet's shadow is v3's
  * `slate-900`. `pure-white` and `pure-black` are white and black under a hyphenated name, which
  * an annotation of `styles.css` needs (`css-colors.ts`'s `ANNOTATION_PATTERN`). Each OKLCH value
  * renders its hex exactly (`oklchToSrgb8`), so `styles-css-pin.test.ts` holds each literal to it.

@@ -560,17 +560,17 @@ test("a template-literal export of the theme's modules of classes is classified 
 });
 
 // ------------------------------------------------------------------------------------------
-// Step 4: one colour for each property (dispatch://INFRA-7697, R5). An element whose classes
-// hold two different colour utilities of one property under one variant chain (`card`'s border
-// beside `borderStrong`'s) draws whichever Tailwind's sheet happens to order last, which the
-// source does not say. Each `className` of each component is read as the set of class strings
-// it can hold at once: theme exports (strings, nested records, `inputClasses`), local strings,
-// templates, tables and helper functions, ternaries, `&&`, `||`, `??` and
-// `[...].filter(Boolean).join(" ")`. A ternary's two sides are never present together, and two
-// ternaries on one condition take the same side; a table read at a key it is not given (`const
-// tones = TONES[palette]`) holds the fields of one key at a time, so `tones.label` and
-// `tones.description` are read from one key and never joined across two. Two utilities that
-// are the same text (`card` and `borderDefault`, which draw one border) are one colour.
+// One colour for each property. An element whose classes hold two different colour utilities
+// of one property under one variant chain (`card`'s border beside `borderStrong`'s) draws
+// whichever Tailwind's sheet happens to order last, which the source does not say. Each
+// `className` of each component is read as the set of class strings it can hold at once: theme
+// exports (strings, nested records, `inputClasses`), local strings, templates, tables and helper
+// functions, ternaries, `&&`, `||`, `??` and `[...].filter(Boolean).join(" ")`. A ternary's two
+// sides are never present together, and two ternaries on one condition take the same side; a
+// table read at a key it is not given (`const tones = TONES[palette]`) holds the fields of one
+// key at a time, so `tones.label` and `tones.description` are read from one key and never joined
+// across two. Two utilities that are the same text (`card` and `borderDefault`, which draw one
+// border) are one colour.
 // ------------------------------------------------------------------------------------------
 
 /** One class token an element may hold, and where it was written: the theme export that holds
