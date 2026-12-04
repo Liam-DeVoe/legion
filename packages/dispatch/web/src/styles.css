@@ -1358,12 +1358,14 @@ html:has([data-issue-page])
   }
 }
 
-/* Scoped to `:root`: CSS Highlight Inheritance carries `background-color` and `color` from
-   `:root::highlight(...)` to every descendant, whereas a bare `::highlight(...)`
-   (`*::highlight(...)`) with `var(--color-...)` attaches root custom-property highlight
-   invalidation to every element and increases style recalculations under
+/* `ProofDocument.tsx` (`setSearchHighlights`) registers `dispatch-search` ranges inside
+   `.dispatch-doc`. Firefox 157 does not inherit `::highlight()` styles from `:root` or an
+   ancestor element, so the descendant selector `.dispatch-doc ::highlight(dispatch-search)` is
+   required for Chromium, WebKit, and Firefox to paint the highlight. Scoping under `.dispatch-doc`
+   avoids matching bare `::highlight(...)` (`*::highlight(...)`) with `var(--color-...)` on
+   elements outside `.dispatch-doc`, preventing extra style recalculations under
    `html:has([data-issue-page])`. */
-:root::highlight(dispatch-search) {
+.dispatch-doc ::highlight(dispatch-search) {
   background-color: var(--color-search-highlight);
   color: var(--color-root-ink);
 }
