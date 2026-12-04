@@ -98,6 +98,8 @@ const id = useId();
 - `mono` is for identifiers: a repository, a path, a job name.
 - `Select` is the native select with a chevron of its own. `className` sets the wrapper's width
   (`w-full` by default).
+- A control that must read as a field without being one (the trigger of a list that opens a
+  panel) takes `fieldLookClassName()`: the field's corners, rule and colours, without its size.
 - A label goes **above** its control. Use `Field`, whose `htmlFor` is the control's `id`. For a
   `legend`, or a label that is not a `Field`'s, use `fieldLabelClassName` and
   `fieldHintClassName`.
