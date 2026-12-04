@@ -30,7 +30,7 @@ for (const value of Object.values(P)) {
 }
 
 /** The notations the pin can check against a swatch. Every other notation fails, however it is
- * annotated: the fallback is read by a human against `palette.ts`, and a second notation for the
+ * annotated: each literal is read by a human against `palette.ts`, and a second notation for the
  * same colour is a second thing to keep in sync. */
 const PINNED_NOTATIONS: readonly ColorNotation[] = ["hex6", "rgb"];
 

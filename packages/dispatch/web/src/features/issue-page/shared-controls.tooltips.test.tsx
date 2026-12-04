@@ -27,13 +27,7 @@ import { PinButton } from "../../components/PinButton";
 import { RefusableButton } from "../../components/RefusableButton";
 import { withoutEllipsis } from "../../components/tooltips";
 import * as classes from "../../theme/classes";
-import {
-  PAGE_COLORS,
-  pageStateText,
-  pageWaitingChip,
-  THEME_COLORS,
-  THEME_TINTS,
-} from "../../theme/classes";
+import { PAGE_COLORS, pageStateText, pageWaitingChip } from "../../theme/classes";
 import { isRawColorUtility } from "../../theme/raw-color-pattern";
 import * as shellClasses from "../../theme/shell-classes";
 import {
@@ -86,6 +80,7 @@ import {
   GONE_SESSION,
   holdsItsLine,
   idlePriorityWrite,
+  isDashboardColour,
   LIVE_SESSION,
   listed,
   minutesFromNow,
@@ -2346,10 +2341,9 @@ interface PageLook {
 }
 
 /** The page colours of `className`, or `undefined` for `main`'s look, a string with a colour of
- *  `main`'s: a raw colour, or a token of the dashboard's palette by its own name (a
- *  `THEME_COLORS` role or a `THEME_TINTS` tint), which is never drawn inside `NoTooltips` (the
- *  colour case holds that). The focus rule `main` keeps inside `NoTooltips` is no ground and no
- *  text. */
+ *  `main`'s: a raw colour, or a token of the dashboard's palette (`isDashboardColour`), which is
+ *  never drawn inside `NoTooltips` (the colour case holds that). The focus rule `main` keeps
+ *  inside `NoTooltips` is no ground and no text. */
 function pageLook(className: string): PageLook | undefined {
   const bg = new Map<string, string>();
   const text = new Map<string, string>();
@@ -2357,11 +2351,7 @@ function pageLook(className: string): PageLook | undefined {
     const { utility, variants } = splitToken(token);
     if (variants.some((variant) => FOCUS_VARIANTS.includes(variant))) continue;
     const named = colourOf(utility);
-    if (
-      isRawColorUtility(utility) ||
-      (named !== undefined &&
-        (Object.hasOwn(THEME_COLORS, named) || THEME_TINTS.some((tint) => tint === named)))
-    ) {
+    if (isRawColorUtility(utility) || (named !== undefined && isDashboardColour(named))) {
       return undefined;
     }
     const colour = /^(bg|text)-(.+)$/.exec(utility);

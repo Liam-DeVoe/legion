@@ -1373,7 +1373,7 @@ html:has([data-issue-page])
 
 /* MarkdownBody (features/refs/MarkdownBody.tsx) renders every Markdown-bearing field - ask
    questions and answers, options, comments, replies, and messages - through Tailwind
-   Typography's `prose`. Its fixed slate palette, fixed font size, and page-scale heading sizes
+   Typography's `prose`. Its fixed palette, fixed font size, and page-scale heading sizes
    are built for a full document, not a card's own text (or, for the `inline` variant, a
    `text-xs` metadata line like a resolution reason), so `.dispatch-markdown` overrides
    body/heading/bold/quote/lead/caption text and font size to inherit from the surrounding

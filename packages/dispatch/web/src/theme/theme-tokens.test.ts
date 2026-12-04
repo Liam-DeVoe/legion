@@ -31,7 +31,7 @@ import { isColorUtilityMatch, RAW_COLOR_PATTERN } from "./raw-color-pattern";
  *
  * Comments are taken out first (`stripComments`), so prose may name what the guard refuses, and so
  * is the text of every regular expression, whose `#` and `rgba?\(` describe colours rather than
- * draw them. The file imports only the core theme helpers above, so it stays standalone.
+ * draw them.
  */
 
 const WEB_SRC_ROOT = join(import.meta.dir, "..");

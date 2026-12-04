@@ -118,6 +118,12 @@ const COLOUR_PROPERTY =
   /^-?(?:text-shadow|text|bg|border(?:-[xytrblse])?|outline|ring(?:-offset)?|inset-ring|shadow|inset-shadow|drop-shadow|fill|stroke|decoration|divide|placeholder|caret|accent|from|via|to)-(.+)$/;
 const SHADE = new RegExp(`^(?:${COLOR_FAMILIES.join("|")})-\\d{2,3}$`);
 
+/** Whether `name` is a token of the dashboard's palette (a `THEME_COLORS` role or a
+ *  `THEME_TINTS` tint). */
+export function isDashboardColour(name: string): boolean {
+  return Object.hasOwn(THEME_COLORS, name) || THEME_TINTS.some((tint) => tint === name);
+}
+
 /**
  * The colour a utility names, or `undefined` for a utility that names none.
  *
@@ -144,7 +150,7 @@ export function colourOf(utility: string): string | undefined {
     return name;
   }
   if (/^\[(?:#|rgba?\(|hsla?\(|oklch\(|oklab\(|color:|var\(--color-)/.test(name)) return name;
-  if (Object.hasOwn(THEME_COLORS, name) || THEME_TINTS.some((tint) => tint === name)) return name;
+  if (isDashboardColour(name)) return name;
   return /^(?:page|icon-rail)(?:-[a-z]+)*$/.test(name) ? name : undefined;
 }
 
