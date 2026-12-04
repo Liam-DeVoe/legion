@@ -727,8 +727,8 @@ export function MultiSelect(props: MultiSelectProps): ReactNode {
 
   const rowClassName = (active: boolean) =>
     tooltips
-      ? `flex min-h-11 w-full items-center gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 ${borderDefault} ${textSecondaryOnSurface} ${cardHoverBorder} ${
-          active ? `${selectedCardBg} ${selectedCardBorder}` : ""
+      ? `flex min-h-11 w-full items-center gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 ${textSecondaryOnSurface} ${cardHoverBorder} ${
+          active ? `${selectedCardBg} ${selectedCardBorder}` : borderDefault
         }`
       : `flex min-h-11 w-full items-center gap-2 border-b px-3 py-2 text-left text-sm last:border-b-0 ${pageLineBorder} ${pageInkText} ${pageRowHoverBg} ${
           active ? pageMarkBg : ""
