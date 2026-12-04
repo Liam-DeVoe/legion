@@ -2,6 +2,8 @@
 // one: Bun's preload list is the one order that holds, and an import written first inside a file
 // is not (`register-dom.ts` and package.json's `test:web` script say why).
 import { afterAll, afterEach, beforeEach, expect, jest } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { timeLeft } from "@legion/test-fixtures/wait";
 import { configure, getConfig } from "@testing-library/react";
 // happy-dom has no IndexedDB; the store of a document's unsent edits (`pending-edits.ts`) runs on
@@ -23,6 +25,7 @@ import { resetTimestampTick } from "../features/refs/Timestamp";
 import { resetOpenedHits } from "../features/search/opened-hits";
 import { resetWriteStorage } from "../features/writes/write-storage";
 import { type Writes, watchWriteStores } from "../features/writes/write-store";
+import { ruleDeclarations, topLevelBlocks, withoutComments } from "../theme/css-source";
 import {
   failOnActMessages,
   installActMessageRecorder,
@@ -193,6 +196,28 @@ class WebSocketStub {
 }
 
 globalThis.WebSocket = WebSocketStub as unknown as typeof WebSocket;
+
+// happy-dom loads no style sheet, so a script that reads a colour token's value off the root
+// element (`theme/color-tokens.ts`: a collaborator's presence colour, the delivery charts) would
+// read "" in every unit test. The tokens such a script reads are those of `styles.css`'s
+// `@theme static` block, so each of them is set on the root element's own style, with the light
+// scheme's value as that block declares it: read from the style sheet itself, so no test keeps a
+// copy of a value. They are set as this file loads, for what a test file's module scope reads,
+// and again before each row, since a row may set one of its own or remove one.
+const STATIC_COLOR_TOKENS: readonly (readonly [property: string, value: string])[] = topLevelBlocks(
+  withoutComments(readFileSync(join(import.meta.dir, "..", "styles.css"), "utf8"))
+)
+  .filter(({ prelude }) => prelude.replace(/\s+/g, " ") === "@theme static")
+  .flatMap(({ body }) => ruleDeclarations(body))
+  .filter(({ property }) => property.startsWith("--color-"))
+  .map(({ property, value }) => [property, value] as const);
+function setStaticColorTokens(): void {
+  for (const [property, value] of STATIC_COLOR_TOKENS) {
+    document.documentElement.style.setProperty(property, value);
+  }
+}
+setStaticColorTokens();
+beforeEach(setStaticColorTokens);
 
 // A failing assertion prints the values it compared, and happy-dom's DOM nodes print as their
 // whole object graph - megabytes for one element, which buries or replaces the failure. Nodes

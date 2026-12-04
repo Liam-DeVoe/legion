@@ -68,47 +68,151 @@ interface SwatchPair {
   readonly dark: string;
 }
 
-/** A resting (non-`hover:`/`disabled:`/`focus:`-modified) `bg-`/`text-` token, either paired
- * with an explicit `dark:` counterpart or, if there is none, fixed across both schemes. */
-const RESTING_TOKEN_PATTERN =
-  /^(dark:)?(hover:|disabled:|focus:|focus-visible:|enabled:hover:|enabled:)?(bg|text)-([a-z]+-\d{2,3}|white|black)$/;
+// A class token's colour: what this step reads each composite's resting roles by, and what Step 4
+// holds to one for each property.
 
-/** A `bg-`/`text-` token of the issue page's palette (`classes.ts`'s `PAGE_COLORS`), which
- * carries both schemes in its one name: `styles.css` swaps the value behind it in the dark
- * scheme, so it is read through the swatch pair the palette says it renders. */
-const PAGE_TOKEN_PATTERN =
-  /^(hover:|disabled:|focus:|focus-visible:|enabled:hover:|enabled:)?(bg|text)-([a-z][a-z-]*[a-z])$/;
+/** The colour names Tailwind builds utilities for here: each `--color-*` token a top-level
+ *  `@theme` block of `styles.css` declares (the issue page's, and the theme's), each shade of
+ *  the installed palette, and the colour keywords. */
+const THEME_COLOUR_NAMES: ReadonlySet<string> = new Set(
+  topLevelBlocks(withoutComments(readFileSync(join(WEB_SRC_ROOT, "styles.css"), "utf8")))
+    .filter(({ prelude }) => /^@theme(?:\s|$)/.test(prelude.trim()))
+    .flatMap(({ body }) => ruleDeclarations(body))
+    .filter(({ property }) => property.startsWith("--color-"))
+    .map(({ property }) => property.slice("--color-".length))
+);
+const PALETTE_COLOUR = new RegExp(
+  `^(?:(?:${COLOR_FAMILIES.join("|")})-\\d{2,3}|white|black|transparent|current|inherit)$`
+);
+/** A bracketed value that names a colour (`raw-color-pattern.ts`'s rule): a hex value, a colour
+ *  function or Tailwind's `color:` hint. A length, an image or a shadow is no colour. */
+const ARBITRARY_COLOUR_VALUE =
+  /^\[(?:#|color:|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk|contrast-color)\()/i;
 
-/** `PAGE_COLORS` looked up by a token's name read from a class string, which may be no key. */
-const pageColors: Readonly<Partial<Record<string, classes.ColorPair>>> = classes.PAGE_COLORS;
+/** Each prefix of a Tailwind colour utility and the property it sets; of two prefixes that share
+ *  a start, the longer comes first. A side's border (`border-l-`) is its own property, so a
+ *  card's border and an ask's urgency stripe at its left edge are two colours of two properties. */
+const COLOUR_PROPERTIES: readonly (readonly [prefix: string, property: string])[] = [
+  ["border-x", "border-inline-color"],
+  ["border-y", "border-block-color"],
+  ["border-s", "border-inline-start-color"],
+  ["border-e", "border-inline-end-color"],
+  ["border-t", "border-top-color"],
+  ["border-r", "border-right-color"],
+  ["border-b", "border-bottom-color"],
+  ["border-l", "border-left-color"],
+  ["border", "border-color"],
+  ["ring-offset", "--tw-ring-offset-color"],
+  ["inset-ring", "--tw-inset-ring-color"],
+  ["ring", "--tw-ring-color"],
+  ["inset-shadow", "--tw-inset-shadow-color"],
+  ["drop-shadow", "--tw-drop-shadow-color"],
+  ["text-shadow", "--tw-text-shadow-color"],
+  ["shadow", "--tw-shadow-color"],
+  ["outline", "outline-color"],
+  ["divide", "border-color of the children (divide)"],
+  ["placeholder", "color of the placeholder"],
+  ["decoration", "text-decoration-color"],
+  ["caret", "caret-color"],
+  ["accent", "accent-color"],
+  ["fill", "fill"],
+  ["stroke", "stroke"],
+  ["from", "--tw-gradient-from"],
+  ["via", "--tw-gradient-via"],
+  ["to", "--tw-gradient-to"],
+  ["bg", "background-color"],
+  ["text", "color"],
+];
 
-function classifyComposite(value: string): { bg?: SwatchPair; text?: SwatchPair } {
-  const resting: {
-    bg: Partial<Record<"light" | "dark", string>>;
-    text: Partial<Record<"light" | "dark", string>>;
-  } = { bg: {}, text: {} };
-  for (const token of value.split(/\s+/).filter(Boolean)) {
-    const page = PAGE_TOKEN_PATTERN.exec(token);
-    const colors = page === null ? undefined : pageColors[page[3] ?? ""];
-    if (page !== null && colors !== undefined) {
-      if (page[1] !== undefined) continue;
-      const side = resting[page[2] as "bg" | "text"];
-      side.light = colors.light.name;
-      side.dark = colors.dark.name;
-      continue;
+/** `token` split at each `:` outside brackets and parentheses into its variants and utility. */
+function splitVariants(token: string): { utility: string; variants: string[] } {
+  const variants: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let at = 0; at < token.length; at++) {
+    const char = token[at];
+    if (char === "[" || char === "(") depth++;
+    else if (char === "]" || char === ")") depth--;
+    else if (char === ":" && depth === 0) {
+      variants.push(token.slice(start, at));
+      start = at + 1;
     }
-    const match = RESTING_TOKEN_PATTERN.exec(token);
-    if (match === null) continue;
-    const [, darkPrefix, modifier, prop, swatch] = match;
-    if (modifier !== undefined) continue;
-    resting[prop as "bg" | "text"][darkPrefix === undefined ? "light" : "dark"] = swatch;
   }
+  return { utility: token.slice(start), variants };
+}
+
+/** Whether `value`, after the colour prefix `prefix` and less its alpha, names a colour. */
+function namesColour(prefix: string, value: string): boolean {
+  const opening = value[0];
+  const close =
+    opening === "[" ? value.lastIndexOf("]") : opening === "(" ? value.lastIndexOf(")") : -1;
+  const slash = value.indexOf("/", close + 1);
+  const bare = slash === -1 ? value : value.slice(0, slash);
+  if (THEME_COLOUR_NAMES.has(bare) || PALETTE_COLOUR.test(bare)) return true;
+  if (ARBITRARY_COLOUR_VALUE.test(bare) || bare.startsWith("(color:")) return true;
+  const keyword = /^\[([a-z][a-z-]*)\]$/i.exec(bare)?.[1];
+  if (keyword !== undefined) return Bun.color(keyword, "hex") !== null;
+  // A custom property with no `color:` hint is a colour, but a shadow's is the whole shadow.
+  return !prefix.endsWith("shadow") && (bare.startsWith("(--") || bare.startsWith("[var(--"));
+}
+
+/** The colour utility a class token is: the property it sets, its variant chain as written,
+ *  and the utility itself; `undefined` for a token that sets no colour (`border-2`, `text-sm`). */
+function colourUtility(
+  token: string
+): { chain: string; property: string; utility: string } | undefined {
+  const { utility, variants } = splitVariants(token);
+  const bare = utility.replace(/^!|!$/g, "").replace(/^-/, "");
+  for (const [prefix, property] of COLOUR_PROPERTIES) {
+    if (bare.startsWith(`${prefix}-`) && namesColour(prefix, bare.slice(prefix.length + 1))) {
+      return { chain: variants.join(":"), property, utility };
+    }
+  }
+  return undefined;
+}
+
+/** The colour pair each `bg-`/`text-` token renders, by its name: a role of the theme
+ * (`THEME_COLORS`) or of the issue page's palette (`PAGE_COLORS`). Each carries both schemes in
+ * its one name, since `styles.css` swaps the value behind it in the dark scheme, so a composite
+ * is read through the swatch pair its table says the name renders. */
+const TOKEN_COLORS: Readonly<Partial<Record<string, classes.ColorPair>>> = {
+  ...classes.THEME_COLORS,
+  ...classes.PAGE_COLORS,
+};
+/** The tints a class names (`THEME_TINTS`, a translucent scrim) and the colour keywords: no
+ * swatch to read, and nothing a text is measured on. */
+const SWATCHLESS_COLOURS: ReadonlySet<string> = new Set([
+  ...classes.THEME_TINTS,
+  "transparent",
+  "current",
+  "inherit",
+]);
+
+/**
+ * The resting (variant-free, opaque) `bg-` and `text-` colours of the class string `value`, each
+ * the swatch pair `TOKEN_COLORS` gives its token. A `bg-`/`text-` colour utility under any variant
+ * that names no token of that table, nor a tint or a keyword, throws: a Tailwind shade
+ * (`bg-slate-50`) or a literal colour is a colour no swatch pair says, which the contrast checks
+ * would otherwise skip without a word.
+ */
+function classifyComposite(value: string): { bg?: SwatchPair; text?: SwatchPair } {
   const result: { bg?: SwatchPair; text?: SwatchPair } = {};
-  for (const prop of ["bg", "text"] as const) {
-    const { light, dark } = resting[prop];
-    if (light !== undefined && dark !== undefined) result[prop] = { dark, light };
-    else if (light !== undefined) result[prop] = { dark: light, light };
-    else if (dark !== undefined) result[prop] = { dark, light: dark };
+  for (const token of value.split(/\s+/).filter(Boolean)) {
+    const colour = colourUtility(token);
+    const prop =
+      colour?.property === "background-color" ? "bg" : colour?.property === "color" ? "text" : null;
+    if (colour === undefined || prop === null) continue;
+    const [name, alpha] = colour.utility.replace(/^!|!$/g, "").slice(`${prop}-`.length).split("/");
+    if (SWATCHLESS_COLOURS.has(name)) continue;
+    const colors = TOKEN_COLORS[name];
+    if (colors === undefined) {
+      throw new Error(
+        `"${token}" of the theme's class string "${value}" names no token of THEME_COLORS or PAGE_COLORS, so no contrast check can read its colour`
+      );
+    }
+    if (colour.chain === "" && alpha === undefined) {
+      result[prop] = { dark: colors.dark.name, light: colors.light.name };
+    }
   }
   return result;
 }
@@ -174,8 +278,8 @@ test("classifies a non-trivial number of background and text composites", () => 
 });
 
 test("reads a page token through the swatch pair PAGE_COLORS says it renders", () => {
-  // `pageInkFill` is `bg-page-ink text-page-paper`: neither token names a Tailwind shade, so
-  // only the page-token branch can resolve them.
+  // `pageInkFill` is `bg-page-ink text-page-paper`: each token is a name of `PAGE_COLORS`, whose
+  // light swatch is the prototype's own and whose dark swatch is a Tailwind shade.
   expect(shellClasses.pageInkFill).toBe("bg-page-ink text-page-paper");
   const expected = {
     bg: { dark: "slate-100", light: "page-ink" },
@@ -184,6 +288,25 @@ test("reads a page token through the swatch pair PAGE_COLORS says it renders", (
   expect(classifyComposite(shellClasses.pageInkFill)).toEqual(expected);
   expect(bgComposites.get("pageInkFill")).toEqual(expected.bg);
   expect(textComposites.get("pageInkFill")).toEqual(expected.text);
+});
+
+test("refuses a bg-/text- colour utility that names no token of THEME_COLORS or PAGE_COLORS", () => {
+  // A Tailwind shade, at rest and under a variant, is a colour no swatch pair of the tables says;
+  // so is a token of `styles.css` that neither table holds (`root-ink` is a rule's own).
+  expect(() => classifyComposite("bg-slate-50 text-ink-primary")).toThrow(
+    `"bg-slate-50" of the theme's class string "bg-slate-50 text-ink-primary" names no token`
+  );
+  expect(() => classifyComposite("text-ink-primary hover:text-sky-700")).toThrow(
+    `"hover:text-sky-700" of the theme's class string`
+  );
+  expect(() => classifyComposite("text-root-ink")).toThrow(`"text-root-ink" of the theme's`);
+  // A tint, a keyword, an opacity, a variant and a utility that sets no colour give no resting
+  // colour, and no error.
+  expect(
+    classifyComposite(
+      "bg-details-scrim text-transparent bg-backdrop/40 hover:bg-surface-muted text-sm bg-[linear-gradient(transparent,var(--color-page-paper)_8px)]"
+    )
+  ).toEqual({});
 });
 
 // ------------------------------------------------------------------------------------------
@@ -392,6 +515,12 @@ describe("every text-on-background composition with a statically resolvable back
 });
 
 test("a template-literal export of the theme's modules of classes is classified and its pairs are checked", () => {
+  // `kbdHint` interpolates two theme roles, which `THEME_COLORS` reads; `pageHeaderControl` writes
+  // page tokens, which `PAGE_COLORS` reads, and interpolates a focus ring, which is no resting
+  // colour.
+  expect(shellClasses.kbdHint).toBe("bg-surface-muted text-ink-muted-strong");
+  expect(classes.pageHeaderControl).toContain("border-page-line bg-page-paper text-page-muted");
+  expect(classes.pageHeaderControl).toEndWith(shellClasses.focusVisibleRing);
   expect(bgComposites.get("kbdHint")).toEqual({ dark: "slate-800", light: "slate-100" });
   expect(textComposites.get("kbdHint")).toEqual({ dark: "slate-400", light: "slate-600" });
   expect(bgComposites.get("pageHeaderControl")).toEqual({ dark: "slate-950", light: "page-paper" });
@@ -442,106 +571,6 @@ test("a template-literal export of the theme's modules of classes is classified 
 // `tones.description` are read from one key and never joined across two. Two utilities that
 // are the same text (`card` and `borderDefault`, which draw one border) are one colour.
 // ------------------------------------------------------------------------------------------
-
-/** The colour names Tailwind builds utilities for here: each `--color-*` token a top-level
- *  `@theme` block of `styles.css` declares (the issue page's, and the theme's), each shade of
- *  the installed palette, and the colour keywords. */
-const THEME_COLOUR_NAMES: ReadonlySet<string> = new Set(
-  topLevelBlocks(withoutComments(readFileSync(join(WEB_SRC_ROOT, "styles.css"), "utf8")))
-    .filter(({ prelude }) => /^@theme(?:\s|$)/.test(prelude.trim()))
-    .flatMap(({ body }) => ruleDeclarations(body))
-    .filter(({ property }) => property.startsWith("--color-"))
-    .map(({ property }) => property.slice("--color-".length))
-);
-const PALETTE_COLOUR = new RegExp(
-  `^(?:(?:${COLOR_FAMILIES.join("|")})-\\d{2,3}|white|black|transparent|current|inherit)$`
-);
-/** A bracketed value that names a colour (`raw-color-pattern.ts`'s rule): a hex value, a colour
- *  function or Tailwind's `color:` hint. A length, an image or a shadow is no colour. */
-const ARBITRARY_COLOUR_VALUE =
-  /^\[(?:#|color:|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk|contrast-color)\()/i;
-
-/** Each prefix of a Tailwind colour utility and the property it sets; of two prefixes that share
- *  a start, the longer comes first. A side's border (`border-l-`) is its own property, so a
- *  card's border and an ask's urgency stripe at its left edge are two colours of two properties. */
-const COLOUR_PROPERTIES: readonly (readonly [prefix: string, property: string])[] = [
-  ["border-x", "border-inline-color"],
-  ["border-y", "border-block-color"],
-  ["border-s", "border-inline-start-color"],
-  ["border-e", "border-inline-end-color"],
-  ["border-t", "border-top-color"],
-  ["border-r", "border-right-color"],
-  ["border-b", "border-bottom-color"],
-  ["border-l", "border-left-color"],
-  ["border", "border-color"],
-  ["ring-offset", "--tw-ring-offset-color"],
-  ["inset-ring", "--tw-inset-ring-color"],
-  ["ring", "--tw-ring-color"],
-  ["inset-shadow", "--tw-inset-shadow-color"],
-  ["drop-shadow", "--tw-drop-shadow-color"],
-  ["text-shadow", "--tw-text-shadow-color"],
-  ["shadow", "--tw-shadow-color"],
-  ["outline", "outline-color"],
-  ["divide", "border-color of the children (divide)"],
-  ["placeholder", "color of the placeholder"],
-  ["decoration", "text-decoration-color"],
-  ["caret", "caret-color"],
-  ["accent", "accent-color"],
-  ["fill", "fill"],
-  ["stroke", "stroke"],
-  ["from", "--tw-gradient-from"],
-  ["via", "--tw-gradient-via"],
-  ["to", "--tw-gradient-to"],
-  ["bg", "background-color"],
-  ["text", "color"],
-];
-
-/** `token` split at each `:` outside brackets and parentheses into its variants and utility. */
-function splitVariants(token: string): { utility: string; variants: string[] } {
-  const variants: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let at = 0; at < token.length; at++) {
-    const char = token[at];
-    if (char === "[" || char === "(") depth++;
-    else if (char === "]" || char === ")") depth--;
-    else if (char === ":" && depth === 0) {
-      variants.push(token.slice(start, at));
-      start = at + 1;
-    }
-  }
-  return { utility: token.slice(start), variants };
-}
-
-/** Whether `value`, after the colour prefix `prefix` and less its alpha, names a colour. */
-function namesColour(prefix: string, value: string): boolean {
-  const opening = value[0];
-  const close =
-    opening === "[" ? value.lastIndexOf("]") : opening === "(" ? value.lastIndexOf(")") : -1;
-  const slash = value.indexOf("/", close + 1);
-  const bare = slash === -1 ? value : value.slice(0, slash);
-  if (THEME_COLOUR_NAMES.has(bare) || PALETTE_COLOUR.test(bare)) return true;
-  if (ARBITRARY_COLOUR_VALUE.test(bare) || bare.startsWith("(color:")) return true;
-  const keyword = /^\[([a-z][a-z-]*)\]$/i.exec(bare)?.[1];
-  if (keyword !== undefined) return Bun.color(keyword, "hex") !== null;
-  // A custom property with no `color:` hint is a colour, but a shadow's is the whole shadow.
-  return !prefix.endsWith("shadow") && (bare.startsWith("(--") || bare.startsWith("[var(--"));
-}
-
-/** The colour utility a class token is: the property it sets, its variant chain as written,
- *  and the utility itself; `undefined` for a token that sets no colour (`border-2`, `text-sm`). */
-function colourUtility(
-  token: string
-): { chain: string; property: string; utility: string } | undefined {
-  const { utility, variants } = splitVariants(token);
-  const bare = utility.replace(/^!|!$/g, "").replace(/^-/, "");
-  for (const [prefix, property] of COLOUR_PROPERTIES) {
-    if (bare.startsWith(`${prefix}-`) && namesColour(prefix, bare.slice(prefix.length + 1))) {
-      return { chain: variants.join(":"), property, utility };
-    }
-  }
-  return undefined;
-}
 
 /** One class token an element may hold, and where it was written: the theme export that holds
  *  it, or the token itself where the component writes it; `via` names the local table, string or

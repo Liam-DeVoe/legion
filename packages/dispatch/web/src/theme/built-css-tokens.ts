@@ -1,0 +1,72 @@
+import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source";
+
+/**
+ * What `bun run build:web` wrote, as `check:classes` (`classes-in-build-css.ts`) reads it: the
+ * stylesheets `web/dist/index.html` links, and the `--color-*` tokens of the minified sheet
+ * (`web/dist/assets/index-*.css`). Tailwind writes each `@theme` token it keeps as a custom
+ * property of `:root,:host` inside `@layer theme`, and Vite keeps `styles.css`'s dark-scheme
+ * `:root` as a top-level `@media (prefers-color-scheme:dark){:root{…}}`. The fixtures under
+ * `fixtures/` are excerpts of one such build, which `built-css-tokens.test.ts` reads.
+ */
+
+/** A `<link …>` tag, and each attribute of one: its name and its value, double-quoted,
+ *  single-quoted or bare. */
+const LINK_TAG = /<link\b([^>]*)>/gi;
+const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+
+/** The `href` of each `<link rel="stylesheet">` of the HTML page `html`, in the order written; a
+ *  link inside a comment is none. */
+export function linkedStylesheets(html: string): string[] {
+  const hrefs: string[] = [];
+  for (const [, attributes] of html.replace(HTML_COMMENT, "").matchAll(LINK_TAG)) {
+    const values = new Map<string, string>();
+    for (const [, name, double, single, bare] of attributes.matchAll(ATTRIBUTE)) {
+      values.set(name.toLowerCase(), double ?? single ?? bare ?? "");
+    }
+    const rel = (values.get("rel") ?? "").toLowerCase().split(/\s+/);
+    const href = values.get("href");
+    if (rel.includes("stylesheet") && href !== undefined && href !== "") hrefs.push(href);
+  }
+  return hrefs;
+}
+
+/** A dark-scheme block's prelude, its white space collapsed to one space or none, since the
+ *  minifier writes `@media (prefers-color-scheme:dark)`. */
+const DARK_SCHEME_PRELUDE = /^@media ?\( ?prefers-color-scheme ?: ?dark ?\)$/;
+
+/** The selectors a token's rule has, less their white space: `:root` (`styles.css`'s dark
+ *  scheme) and `:root,:host` (Tailwind's theme layer). */
+const ROOT_SELECTOR = /^:root(?:,:host)?$/;
+
+/** Adds to `tokens` each `--color-*` property declared directly inside a `:root` rule of `css`,
+ *  a block's body. */
+function addRootColorTokens(css: string, tokens: Set<string>): void {
+  for (const rule of topLevelBlocks(css)) {
+    if (!ROOT_SELECTOR.test(rule.prelude.replace(/\s+/g, ""))) continue;
+    for (const { property } of ruleDeclarations(rule.body)) {
+      if (property.startsWith("--color-")) tokens.add(property);
+    }
+  }
+}
+
+/**
+ * The `--color-*` tokens the built stylesheet `css` declares. `light`: each declared in a `:root`
+ * or `:root,:host` rule directly inside `@layer theme`, where Tailwind writes every `@theme` token
+ * it keeps. `dark`: each declared in the `:root` of a top-level `@media (prefers-color-scheme:
+ * dark)`. The build's top-level `:root` rules declare no colour token (they read two), so neither
+ * set reads them, and a token the dark block alone declares is no light token.
+ */
+export function rootTokenNames(css: string): {
+  readonly light: ReadonlySet<string>;
+  readonly dark: ReadonlySet<string>;
+} {
+  const light = new Set<string>();
+  const dark = new Set<string>();
+  for (const block of topLevelBlocks(withoutComments(css))) {
+    const prelude = block.prelude.replace(/\s+/g, " ");
+    if (prelude === "@layer theme") addRootColorTokens(block.body, light);
+    else if (DARK_SCHEME_PRELUDE.test(prelude)) addRootColorTokens(block.body, dark);
+  }
+  return { dark, light };
+}
