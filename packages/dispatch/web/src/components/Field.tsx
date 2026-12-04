@@ -47,8 +47,20 @@ const AREA_SIZES: Record<ControlSize, string> = {
 const STATE =
   "text-ink-primary placeholder:text-ink-muted disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted aria-invalid:border-danger";
 
-function look(sizing: string, { mono, surface }: FieldLook): string {
-  return `block min-w-0 rounded-md border outline-none ${sizing} ${mono === true ? "font-mono" : ""} ${inputClasses(surface === "recessed")} ${STATE}`;
+/**
+ * The field's look without its size: its corners, its rule and its colours in every state. For
+ * a control that must read as a field without being one, such as the trigger of a list that
+ * opens a panel (`MultiSelect`'s), which takes its room from the page's size itself.
+ */
+export function fieldLookClassName({
+  mono,
+  surface,
+}: Pick<FieldLook, "mono" | "surface"> = {}): string {
+  return `rounded-md border ${mono === true ? "font-mono" : ""} ${inputClasses(surface === "recessed")} ${STATE}`;
+}
+
+function look(sizing: string, options: FieldLook): string {
+  return `block min-w-0 outline-none ${sizing} ${fieldLookClassName(options)}`;
 }
 
 function sized(size: ControlSize | undefined): string {

@@ -5,7 +5,15 @@ import userEvent from "@testing-library/user-event";
 import { isRawColorUtility } from "../theme/raw-color-pattern";
 import { Button, buttonClassName } from "./Button";
 import { controlPadding } from "./control-names";
-import { Field, Input, inputClassName, Select, selectClassName, Textarea } from "./Field";
+import {
+  Field,
+  fieldLookClassName,
+  Input,
+  inputClassName,
+  Select,
+  selectClassName,
+  Textarea,
+} from "./Field";
 import { Card, PageHeader, SectionHeader } from "./Layout";
 
 // `Button.tsx`, `Field.tsx` and `Layout.tsx` (`DESIGN.md`): what each draws and what it does, and
@@ -52,6 +60,15 @@ test("a button and a field at one size take that size's height from controlPaddi
   }
 });
 
+test("the field's look is the input's own, without its size", () => {
+  for (const surface of ["canvas", "recessed"] as const) {
+    const lookOnly = fieldLookClassName({ surface }).split(/\s+/).filter(Boolean);
+    const input = inputClassName({ surface }).split(/\s+/);
+    for (const utility of lookOnly) expect(input).toContain(utility);
+    for (const utility of "min-h-11 px-3 py-2".split(" ")) expect(lookOnly).not.toContain(utility);
+  }
+});
+
 test("no variant, size or surface writes a raw palette colour", () => {
   const strings = [
     ...(["danger", "ghost", "primary", "secondary"] as const).flatMap((variant) => [
@@ -61,6 +78,7 @@ test("no variant, size or surface writes a raw palette colour", () => {
     inputClassName({ surface: "canvas" }),
     inputClassName({ surface: "recessed" }),
     selectClassName(),
+    fieldLookClassName({ surface: "recessed" }),
   ];
   for (const classes of strings) {
     for (const utility of classes.split(/\s+/).filter(Boolean)) {
