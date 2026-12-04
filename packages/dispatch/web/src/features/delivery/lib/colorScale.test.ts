@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { ruleDeclarations, topLevelBlocks, withoutComments } from "../../../theme/css-source";
+import { themeTokenDeclarations } from "../../../theme/built-css-tokens";
 import { buildColorScale, COLOR_PALETTE, OTHER_COLOR, PLACEHOLDER_COLOR } from "./colorScale";
 import { NO_SESSION } from "./facets";
 
@@ -53,11 +53,10 @@ test("a chosen value the window does not hold takes no colour from the ones it d
 // keeps whether or not a class names it, holding the hex the palette had before it moved there.
 test("every scale constant names a declared --color-series-* token matching its base hex", () => {
   const declared = new Map(
-    topLevelBlocks(
-      withoutComments(readFileSync(join(import.meta.dir, "..", "..", "..", "styles.css"), "utf8"))
+    themeTokenDeclarations(
+      readFileSync(join(import.meta.dir, "..", "..", "..", "styles.css"), "utf8")
     )
-      .filter(({ prelude }) => prelude.replace(/\s+/g, " ") === "@theme static")
-      .flatMap(({ body }) => ruleDeclarations(body))
+      .filter(({ block }) => block === "@theme static")
       .map(({ property, value }) => [property, value] as const)
   );
   const constants = [...COLOR_PALETTE, PLACEHOLDER_COLOR, OTHER_COLOR];

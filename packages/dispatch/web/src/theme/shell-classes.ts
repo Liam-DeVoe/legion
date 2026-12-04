@@ -87,12 +87,16 @@ export function inputClasses(recessed: boolean): string {
     ? "border-line-strong bg-surface-recessed focus:border-focus"
     : "border-line-strong bg-surface focus:border-focus";
 }
+/** The shape of both compact secondary buttons: a 44 px tap target through phone widths, 28 px
+ *  from `sm`. */
+const secondaryButtonCompactShape =
+  "min-h-11 shrink-0 rounded-lg border px-3 py-1 text-xs font-medium whitespace-nowrap sm:min-h-7 sm:px-2";
 /** The compact secondary button the Architecture lists, the component picker and the broadcast
- *  Sends strip share: a 44 px tap target through phone widths, 28 px from `sm`. */
-export const secondaryButtonCompact = `min-h-11 shrink-0 rounded-lg border px-3 py-1 text-xs font-medium whitespace-nowrap sm:min-h-7 sm:px-2 ${secondaryButtonBorder} ${secondaryButtonText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText}`;
+ *  Sends strip share. */
+export const secondaryButtonCompact = `${secondaryButtonCompactShape} ${secondaryButtonBorder} ${secondaryButtonText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText}`;
 /** `secondaryButtonCompact` with `dangerText` in place of `secondaryButtonText`, for a compact
  *  destructive action (e.g. removing a row) without composing two `text-` utilities. */
-export const secondaryButtonCompactDanger = `min-h-11 shrink-0 rounded-lg border px-3 py-1 text-xs font-medium whitespace-nowrap sm:min-h-7 sm:px-2 ${secondaryButtonBorder} ${dangerText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText}`;
+export const secondaryButtonCompactDanger = `${secondaryButtonCompactShape} ${secondaryButtonBorder} ${dangerText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText}`;
 
 /** The full-size secondary button: the outline twin of `primaryButton`, which a dialog's Cancel
  *  and a header's second action wear, with the same padding and text size as the filled button

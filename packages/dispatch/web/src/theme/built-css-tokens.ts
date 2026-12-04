@@ -6,7 +6,9 @@ import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source"
  * (`web/dist/assets/index-*.css`). Tailwind writes each `@theme` token it keeps as a custom
  * property of `:root,:host` inside `@layer theme`, and Vite keeps `styles.css`'s dark-scheme
  * `:root` as a top-level `@media (prefers-color-scheme:dark){:root{…}}`. The fixtures under
- * `fixtures/` are excerpts of one such build, which `built-css-tokens.test.ts` reads.
+ * `fixtures/` are excerpts of one such build, which `built-css-tokens.test.ts` reads. Beside
+ * them, the `--color-*` declarations of `styles.css` itself (`themeTokenDeclarations`), which the
+ * build's tokens are held to and the tests read the source's values from.
  */
 
 /** A `<link …>` tag, and each attribute of one: its name and its value, double-quoted,
@@ -69,4 +71,38 @@ export function rootTokenNames(css: string): {
     else if (DARK_SCHEME_PRELUDE.test(prelude)) addRootColorTokens(block.body, dark);
   }
   return { dark, light };
+}
+
+/** A `--color-*` declaration of `styles.css`: the block it is in (a top-level `@theme` or
+ *  `@theme static` block, or the `:root` of a top-level dark-scheme block), its property, and its
+ *  value as `ruleDeclarations` reads it. */
+export interface ThemeTokenDeclaration {
+  readonly block: "@theme" | "@theme static" | "dark :root";
+  readonly property: string;
+  readonly value: string;
+}
+
+/**
+ * Each `--color-*` declaration of the source style sheet `css` (`styles.css`, not the build), in
+ * the order written: of each top-level `@theme` or `@theme static` block, and of the `:root` of
+ * each top-level `@media (prefers-color-scheme: dark)`. A value keeps its inner white space
+ * (`ruleDeclarations` trims only its ends), for a reader that compares it exactly.
+ */
+export function themeTokenDeclarations(css: string): ThemeTokenDeclaration[] {
+  const rules: [block: ThemeTokenDeclaration["block"], body: string][] = [];
+  for (const block of topLevelBlocks(withoutComments(css))) {
+    const prelude = block.prelude.replace(/\s+/g, " ");
+    if (prelude === "@theme" || prelude === "@theme static") {
+      rules.push([prelude, block.body]);
+    } else if (DARK_SCHEME_PRELUDE.test(prelude)) {
+      for (const rule of topLevelBlocks(block.body)) {
+        if (rule.prelude === ":root") rules.push(["dark :root", rule.body]);
+      }
+    }
+  }
+  return rules.flatMap(([block, body]) =>
+    ruleDeclarations(body)
+      .filter(({ property }) => property.startsWith("--color-"))
+      .map(({ property, value }) => ({ block, property, value }))
+  );
 }

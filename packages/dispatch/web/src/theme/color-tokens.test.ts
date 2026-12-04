@@ -2,9 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, renderHook } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 
+import { themeTokenDeclarations } from "./built-css-tokens";
 import { readColorToken, useColorTokens } from "./color-tokens";
-import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source";
 
 // happy-dom loads no style sheet: the preload (`__tests__/setup.ts`) sets each token of
 // `styles.css`'s `@theme static` block on the root element's own style, with its light value. A
@@ -18,13 +19,11 @@ const NAMES = [AXIS, PRESENCE] as const;
 
 /** The value the dark scheme's `:root` of `styles.css` gives each token it changes. */
 const DARK_VALUES: ReadonlyMap<string, string> = new Map(
-  topLevelBlocks(withoutComments(readFileSync(join(import.meta.dir, "..", "styles.css"), "utf8")))
-    .filter(({ prelude }) => /^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/.test(prelude))
-    .flatMap(({ body }) => topLevelBlocks(body))
-    .filter(({ prelude }) => prelude === ":root")
-    .flatMap(({ body }) => ruleDeclarations(body))
+  themeTokenDeclarations(readFileSync(join(import.meta.dir, "..", "styles.css"), "utf8"))
+    .filter(({ block }) => block === "dark :root")
     .map(({ property, value }) => [property, value])
 );
+const DARK_AXIS = DARK_VALUES.get(AXIS) ?? "";
 
 const root = document.documentElement.style;
 /** What each property a row set on the root element held before it, put back after the row. */
@@ -92,28 +91,44 @@ test("readColorToken reads a token of @theme static that the preload set", () =>
 test("useColorTokens reads each token again when the colour scheme changes", () => {
   const scheme = stubSchemeQuery();
   const light = { [AXIS]: readColorToken(AXIS), [PRESENCE]: readColorToken(PRESENCE) };
-  const darkAxis = DARK_VALUES.get(AXIS) ?? "";
   // The axis changes with the scheme; a presence colour is the same in both.
   expect(light[AXIS]).not.toBe("");
-  expect(darkAxis).not.toBe("");
-  expect(darkAxis).not.toBe(light[AXIS]);
+  expect(DARK_AXIS).not.toBe("");
+  expect(DARK_AXIS).not.toBe(light[AXIS]);
   expect(DARK_VALUES.has(PRESENCE)).toBe(false);
 
   const hook = renderHook(() => useColorTokens(NAMES));
   expect(hook.result.current).toEqual(light);
   expect(scheme.queries).toContain(DARK_SCHEME_QUERY);
 
-  // A value that changes with no change of scheme is not read until the scheme changes.
-  setRootToken(AXIS, darkAxis);
+  // A value that changes with no change of scheme is not read, though the hook renders again,
+  // until the scheme changes.
+  setRootToken(AXIS, DARK_AXIS);
+  hook.rerender();
   expect(hook.result.current).toEqual(light);
   act(() => scheme.fire());
-  expect(hook.result.current).toEqual({ [AXIS]: darkAxis, [PRESENCE]: light[PRESENCE] });
+  expect(hook.result.current).toEqual({ [AXIS]: DARK_AXIS, [PRESENCE]: light[PRESENCE] });
 
   act(() => {
     setRootToken(AXIS, light[AXIS]);
     scheme.fire();
   });
   expect(hook.result.current).toEqual(light);
+  hook.unmount();
+});
+
+// A scheme that changes after the hook's first render and before it subscribes fires its `change`
+// to no listener. React reads the snapshot once more after it subscribes, and that read must see
+// the new value, or the chart keeps the old scheme's colours until the scheme changes again.
+test("useColorTokens reads a scheme change that lands between its first render and its subscription", () => {
+  stubSchemeQuery();
+  const hook = renderHook(() => {
+    const colors = useColorTokens(NAMES);
+    // A layout effect runs after the render and before the passive effect that subscribes.
+    useLayoutEffect(() => setRootToken(AXIS, DARK_AXIS), []);
+    return colors;
+  });
+  expect(hook.result.current[AXIS]).toBe(DARK_AXIS);
   hook.unmount();
 });
 
@@ -136,11 +151,11 @@ test("useColorTokens answers the same record while every value reads the same", 
   expect(hook.result.current.colors).toBe(first);
 
   act(() => {
-    setRootToken(AXIS, DARK_VALUES.get(AXIS) ?? "");
+    setRootToken(AXIS, DARK_AXIS);
     scheme.fire();
   });
   expect(hook.result.current.colors).not.toBe(first);
-  expect(hook.result.current.colors[AXIS]).toBe(DARK_VALUES.get(AXIS) ?? "");
+  expect(hook.result.current.colors[AXIS]).toBe(DARK_AXIS);
   hook.unmount();
 });
 

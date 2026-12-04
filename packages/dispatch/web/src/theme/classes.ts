@@ -285,11 +285,12 @@ registerText("success text on canvas", SUCCESS_TEXT, CANVAS);
 
 /**
  * A single light-to-dark lifecycle scale, independent of the page's background: one row per
- * issue status, holding the rendered class string and, beside it, the OKLCH background and
- * foreground swatches the contrast check registers. The class string stays a static literal
- * (Tailwind's scanner reads this file as text), so the row is what ties `bg-sky-700` to
- * `P.SKY_700`: changing a shade means editing one row, and a status with no row of its own is
- * a type error rather than an unstyled chip.
+ * issue status, holding the rendered class string of its tokens and, beside it, the
+ * `THEME_COLORS` pairs of those two tokens, which the contrast check registers. The class
+ * string stays a static literal (Tailwind's scanner reads this file as text), so the row is what
+ * ties `bg-status-testing text-on-accent` to `THEME_COLORS["status-testing"]` and
+ * `THEME_COLORS["on-accent"]`: a shade changes in `THEME_COLORS` and `styles.css`, not here, and
+ * a status with no row of its own is a type error rather than an unstyled chip.
  */
 const ISSUE_STATUS_SCALE: Record<IssueStatus, readonly [string, ColorPair, ColorPair]> = {
   triage: [
@@ -762,8 +763,6 @@ export const growingField =
 // can't silently drop below AA.
 // ---------------------------------------------------------------------------------------------
 
-const railFixed = (swatch: Swatch): ColorPair => pair(swatch);
-
 registerText("rail primary text", THEME_COLORS["rail-ink"], THEME_COLORS.rail);
 registerText("rail secondary text", THEME_COLORS["rail-ink-secondary"], THEME_COLORS.rail);
 registerText("rail muted text", THEME_COLORS["rail-ink-muted"], THEME_COLORS.rail);
@@ -795,10 +794,10 @@ registerText(
 // ---------------------------------------------------------------------------------------------
 
 export const PAGE_COLORS = {
-  "icon-rail": railFixed(P.ICON_RAIL),
-  "icon-rail-accent": railFixed(P.ICON_RAIL_ACCENT),
-  "icon-rail-active": railFixed(P.ICON_RAIL_ACTIVE),
-  "icon-rail-text": railFixed(P.ICON_RAIL_TEXT),
+  "icon-rail": pair(P.ICON_RAIL),
+  "icon-rail-accent": pair(P.ICON_RAIL_ACCENT),
+  "icon-rail-active": pair(P.ICON_RAIL_ACTIVE),
+  "icon-rail-text": pair(P.ICON_RAIL_TEXT),
   "page-bullet": pair(P.PAGE_BULLET, P.SLATE_500),
   "page-agent": pair(P.PAGE_AGENT, P.SLATE_400),
   "page-check": pair(P.PAGE_CHECK, P.INDIGO_400),

@@ -4,7 +4,9 @@ import { join } from "node:path";
 import * as ts from "typescript";
 
 import { stripComments } from "../__tests__/strip-comments";
+import { type ThemeTokenDeclaration, themeTokenDeclarations } from "./built-css-tokens";
 import * as classes from "./classes";
+import { classStringsOf, SHELL_CLASS_FUNCTION_BRANCHES } from "./classes-in-build-css";
 import { type CssBlock, ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source";
 import { COLOR_FAMILIES } from "./raw-color-pattern";
 import * as shellClasses from "./shell-classes";
@@ -140,8 +142,8 @@ const STATIC_THEME_TOKENS: ReadonlySet<string> = new Set([
   "status-connected",
 ]);
 
-/** Each exported `ColorPair` constant of `classes.ts` and the Table A token it renders: 75 built
- *  with `pair()` and the 6 aliases `PROGRESS_TRACK`, `PROGRESS_FILL`, `BADGE_LOW_BG`,
+/** Each exported `ColorPair` constant of `classes.ts` and the Table A token it renders: 75 read
+ *  from `THEME_COLORS` and the 6 aliases `PROGRESS_TRACK`, `PROGRESS_FILL`, `BADGE_LOW_BG`,
  *  `BADGE_LOW_TEXT`, `STATUS_OFFLINE_BG` and `STATUS_OFFLINE_TEXT`. */
 const COLOR_PAIR_TOKENS: Readonly<Record<string, string>> = {
   ASK_BLOCK_PILL_BLOCKING_BG: "badge-danger-raised",
@@ -424,12 +426,33 @@ const RULE_READINGS: readonly (readonly [selector: string, property: string, val
 ];
 
 /** Each consumer of a Table C token, the mark that names its token in its classes, and where the
- *  classes are read: an export of `classes.ts`, or a feature file's source without comments. */
-const TINT_CONSUMERS: readonly (readonly [consumer: string, token: string, mark: string])[] = [
-  ["theme/classes.ts pageComposer.answering", "composer-shadow", "var(--color-composer-shadow)"],
-  ["theme/classes.ts pageComposer.box", "composer-shadow", "var(--color-composer-shadow)"],
-  ["theme/classes.ts pageMenu", "menu-shadow", "var(--color-menu-shadow)"],
-  ["theme/classes.ts detailsBackdrop25", "details-scrim", "bg-details-scrim"],
+ *  classes are read: an export of `classes.ts`, whose class string is the fourth column, or else
+ *  a feature file's source without comments. */
+const TINT_CONSUMERS: readonly (readonly [
+  consumer: string,
+  token: string,
+  mark: string,
+  exportClasses?: string,
+])[] = [
+  [
+    "theme/classes.ts pageComposer.answering",
+    "composer-shadow",
+    "var(--color-composer-shadow)",
+    classes.pageComposer.answering,
+  ],
+  [
+    "theme/classes.ts pageComposer.box",
+    "composer-shadow",
+    "var(--color-composer-shadow)",
+    classes.pageComposer.box,
+  ],
+  ["theme/classes.ts pageMenu", "menu-shadow", "var(--color-menu-shadow)", classes.pageMenu],
+  [
+    "theme/classes.ts detailsBackdrop25",
+    "details-scrim",
+    "bg-details-scrim",
+    classes.detailsBackdrop25,
+  ],
   ["features/issue-page/IssueHeader.tsx", "header-shadow", "var(--color-header-shadow)"],
   ["features/margin/Margin.tsx", "margin-shadow", "var(--color-margin-shadow)"],
   ["features/issue-page/IssueActionsMenu.tsx", "menu-shadow", "var(--color-menu-shadow)"],
@@ -1191,32 +1214,21 @@ const DARK_SCHEME_PRELUDE = /^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)
 /** The issue page's tokens, which `page-colours.test.ts` holds. */
 const PAGE_TOKEN = /^--color-(?:page-|icon-rail)/;
 
-type TokenBlock = "@theme" | "@theme static" | "dark :root";
-
-interface TokenDeclaration {
-  readonly block: TokenBlock;
-  readonly name: string;
-  readonly value: string;
-}
+type TokenBlock = ThemeTokenDeclaration["block"];
+type LightBlock = Exclude<TokenBlock, "dark :root">;
 
 const TOP_LEVEL_BLOCKS = topLevelBlocks(withoutComments(stylesCss));
 
-function declarationsOf(block: CssBlock, tokenBlock: TokenBlock): TokenDeclaration[] {
-  return ruleDeclarations(block.body)
-    .filter(({ property }) => property.startsWith("--color-"))
-    .map(({ property, value }) => ({ block: tokenBlock, name: property, value: collapsed(value) }));
-}
-
 /** Each `--color-*` declaration of a top-level `@theme` or `@theme static` block, and of the
- *  `:root` of a top-level dark-scheme block, in the order written. */
-const TOKEN_DECLARATIONS: readonly TokenDeclaration[] = TOP_LEVEL_BLOCKS.flatMap((block) => {
-  const prelude = collapsed(block.prelude);
-  if (prelude === "@theme" || prelude === "@theme static") return declarationsOf(block, prelude);
-  if (!DARK_SCHEME_PRELUDE.test(prelude)) return [];
-  return topLevelBlocks(block.body)
-    .filter((rule) => collapsed(rule.prelude) === ":root")
-    .flatMap((rule) => declarationsOf(rule, "dark :root"));
-});
+ *  `:root` of a top-level dark-scheme block, in the order written, its value collapsed. */
+const TOKEN_DECLARATIONS: readonly ThemeTokenDeclaration[] = themeTokenDeclarations(stylesCss).map(
+  (declaration) => ({ ...declaration, value: collapsed(declaration.value) })
+);
+
+/** The block `styles.css` declares the Table A token `token`'s light value in. */
+function themeBlockOf(token: string): LightBlock {
+  return STATIC_THEME_TOKENS.has(token) ? "@theme static" : "@theme";
+}
 
 /**
  * One line for each way `styles.css` differs from `--color-<token>: <light>` declared once in
@@ -1225,16 +1237,18 @@ const TOKEN_DECLARATIONS: readonly TokenDeclaration[] = TOP_LEVEL_BLOCKS.flatMap
  */
 function tokenProblems(
   token: string,
-  block: "@theme" | "@theme static",
+  block: LightBlock,
   light: string,
   dark: string | undefined
 ): string[] {
   const name = `--color-${token}`;
   const problems: string[] = [];
   const lights = TOKEN_DECLARATIONS.filter(
-    (one) => one.name === name && one.block !== "dark :root"
+    (one) => one.property === name && one.block !== "dark :root"
   );
-  const darks = TOKEN_DECLARATIONS.filter((one) => one.name === name && one.block === "dark :root");
+  const darks = TOKEN_DECLARATIONS.filter(
+    (one) => one.property === name && one.block === "dark :root"
+  );
   const [first] = lights;
   if (first === undefined) {
     problems.push(`${name}: no light declaration, the table has ${light} in ${block}`);
@@ -1260,13 +1274,13 @@ function tokenProblems(
 
 /** A Table A token's problems: it names its Tailwind shade as `var(--color-<shade>)`. */
 function themeTokenProblems([token, light, dark]: TokenRow): string[] {
-  const block = STATIC_THEME_TOKENS.has(token) ? "@theme static" : "@theme";
+  const block = themeBlockOf(token);
   const darkValue = dark === undefined ? undefined : `var(--color-${dark})`;
   return tokenProblems(token, block, `var(--color-${light})`, darkValue);
 }
 
 // ------------------------------------------------------------------------------------------
-// Reading `classes.ts`'s colour tables, which the base does not have yet.
+// Reading `classes.ts`'s colour tables.
 // ------------------------------------------------------------------------------------------
 
 interface SwatchNames {
@@ -1286,23 +1300,16 @@ function swatchNames(value: unknown): SwatchNames | undefined {
   return typeof light === "string" && typeof dark === "string" ? { dark, light } : undefined;
 }
 
-/** `THEME_COLORS` of `classes.ts`, read by name so this file loads before the export exists. */
-function themeColors(): ReadonlyMap<string, SwatchNames> {
-  const table: unknown = Reflect.get(classes, "THEME_COLORS");
-  const pairs = new Map<string, SwatchNames>();
-  if (typeof table !== "object" || table === null) return pairs;
-  for (const [token, value] of Object.entries(table)) {
-    const names = swatchNames(value);
-    if (names !== undefined) pairs.set(token, names);
-  }
-  return pairs;
-}
+/** `THEME_COLORS` of `classes.ts`: the swatch names each Table A token renders in each scheme. */
+const THEME_COLOR_NAMES: ReadonlyMap<string, SwatchNames> = new Map(
+  Object.entries(classes.THEME_COLORS).map(([token, pair]) => [
+    token,
+    { dark: pair.dark.name, light: pair.light.name },
+  ])
+);
 
 /** `THEME_TINTS` of `classes.ts`: the Table C tokens a class names, which no swatch renders. */
-function themeTints(): ReadonlySet<string> {
-  const tints: unknown = Reflect.get(classes, "THEME_TINTS");
-  return new Set(Array.isArray(tints) ? tints.filter((tint) => typeof tint === "string") : []);
-}
+const THEME_TINT_NAMES: ReadonlySet<string> = new Set<string>(classes.THEME_TINTS);
 
 const PAGE_COLOR_NAMES: ReadonlyMap<string, SwatchNames> = new Map(
   Object.entries(classes.PAGE_COLORS).map(([token, pair]) => [
@@ -1559,55 +1566,30 @@ function colourEntries(
   return { entries: entries.sort(), tokens, unresolved };
 }
 
-/** The arguments each function export of a module of classes is read with: both branches. */
-const FUNCTION_BRANCHES: Readonly<Record<string, readonly (readonly unknown[])[]>> = {
-  inputClasses: [[true], [false]],
-};
+/** Each module of classes, and the branches its function exports are read with. */
+const MODULES = [
+  ["shell-classes.ts", shellClasses, SHELL_CLASS_FUNCTION_BRANCHES],
+  ["classes.ts", classes, undefined],
+] as const;
 
-/** Each class string an export of a module of classes holds, by the path a reader writes it at:
- *  strings, nested records of strings and each branch of a function export. Arrays (contrast
- *  checks, tints, a list of other exports) and colour pairs and swatches hold no class string. */
-function classStrings(
-  path: string,
-  name: string,
-  value: unknown
-): { classes?: string; path: string; problem?: string }[] {
-  if (typeof value === "string") return [{ classes: value, path }];
-  if (typeof value === "function") {
-    const branches = FUNCTION_BRANCHES[name];
-    if (branches === undefined) {
-      return [{ path, problem: `${path}: a function export with no branches pinned to read it` }];
-    }
-    return branches.flatMap((args) => {
-      const result: unknown = Reflect.apply(value, undefined, args);
-      return classStrings(`${path}(${args.join(", ")})`, name, result);
-    });
-  }
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    swatchNames(value) !== undefined ||
-    "oklch" in value
-  ) {
-    return [];
-  }
-  return Object.entries(value).flatMap(([key, inner]) =>
-    classStrings(`${path}.${key}`, name, inner)
+/** Every class string of every export of the two modules of classes, by its path
+ *  (`classStringsOf`). */
+function exportClassStrings(): [path: string, classes: string][] {
+  return MODULES.flatMap(([file, module, branches]) =>
+    classStringsOf(module, branches).map(([path, value]): [string, string] => [
+      `${file} › ${path}`,
+      value,
+    ])
   );
 }
 
-const MODULES = [
-  ["shell-classes.ts", shellClasses],
-  ["classes.ts", classes],
-] as const;
-
-/** Every class string of every export of the two modules of classes, by its path. */
-function exportClassStrings(): { classes?: string; path: string; problem?: string }[] {
-  return MODULES.flatMap(([file, module]) =>
+/** A problem for each function export of the two modules of classes with no branches pinned to
+ *  read it, whose class strings `exportClassStrings` cannot read. */
+function unpinnedFunctionExports(): string[] {
+  return MODULES.flatMap(([file, module, branches]) =>
     Object.entries(module)
-      .filter(([name]) => name !== "PAGE_COLORS" && name !== "THEME_COLORS")
-      .flatMap(([name, value]) => classStrings(`${file} › ${name}`, name, value))
+      .filter(([name, value]) => typeof value === "function" && branches?.[name] === undefined)
+      .map(([name]) => `${file} › ${name}: a function export with no branches pinned to read it`)
   );
 }
 
@@ -1689,12 +1671,10 @@ describe("the colour tokens of the web app's classes", () => {
     // Table A: 62 tokens that switch with the scheme, 28 fixed in both.
     expect(THEME_TOKENS.filter(([, , dark]) => dark !== undefined)).toHaveLength(62);
     expect(THEME_TOKENS).toHaveLength(90);
-    const pairs = themeColors();
     const problems: string[] = [];
-    if (pairs.size === 0) problems.push("classes.ts exports no THEME_COLORS of colour pairs");
     for (const row of THEME_TOKENS) {
       const [token, light, dark = light] = row;
-      const pair = pairs.get(token);
+      const pair = THEME_COLOR_NAMES.get(token);
       if (pair === undefined) {
         problems.push(`THEME_COLORS has no "${token}", the table has ${light}/${dark}`);
       } else if (pair.light !== light || pair.dark !== dark) {
@@ -1705,7 +1685,7 @@ describe("the colour tokens of the web app's classes", () => {
       problems.push(...themeTokenProblems(row));
     }
     const tokens = new Set(THEME_TOKENS.map(([token]) => token));
-    for (const token of pairs.keys()) {
+    for (const token of THEME_COLOR_NAMES.keys()) {
       if (!tokens.has(token))
         problems.push(`THEME_COLORS has "${token}", which the table has no row for`);
     }
@@ -1713,14 +1693,16 @@ describe("the colour tokens of the web app's classes", () => {
   });
 
   test("every exported ColorPair constant in classes.ts derives from THEME_COLORS and matches styles.css light and dark declarations", () => {
-    const pairs = themeColors();
     const rows = new Map(THEME_TOKENS.map((row) => [row[0], row] as const));
     const problems: string[] = [];
     for (const [constant, token] of Object.entries(COLOR_PAIR_TOKENS)) {
-      const names = swatchNames(Reflect.get(classes, constant));
       const row = rows.get(token);
-      const pair = pairs.get(token);
-      if (names === undefined || row === undefined) {
+      if (row === undefined) {
+        problems.push(`${constant}: pinned to ${token}, which Table A has no row for`);
+        continue;
+      }
+      const names = swatchNames(Reflect.get(classes, constant));
+      if (names === undefined) {
         problems.push(`${constant}: classes.ts exports no colour pair of that name`);
         continue;
       }
@@ -1730,6 +1712,7 @@ describe("the colour tokens of the web app's classes", () => {
           `${constant} is ${names.light}/${names.dark}, its token ${token} is ${light}/${dark}`
         );
       }
+      const pair = THEME_COLOR_NAMES.get(token);
       if (pair === undefined) {
         problems.push(`${constant}: THEME_COLORS has no "${token}"`);
       } else if (pair.light !== names.light || pair.dark !== names.dark) {
@@ -1764,10 +1747,9 @@ describe("the colour tokens of the web app's classes", () => {
   });
 
   test("no unmapped, duplicate, or extra non-page --color-* token exists in styles.css", () => {
-    const expected = new Map<string, { block: "@theme" | "@theme static"; dark: boolean }>();
+    const expected = new Map<string, { block: LightBlock; dark: boolean }>();
     for (const [token, , dark] of THEME_TOKENS) {
-      const block = STATIC_THEME_TOKENS.has(token) ? "@theme static" : "@theme";
-      expected.set(`--color-${token}`, { block, dark: dark !== undefined });
+      expected.set(`--color-${token}`, { block: themeBlockOf(token), dark: dark !== undefined });
     }
     for (const [token, , dark] of SCRIPT_READ_TOKENS) {
       expected.set(`--color-${token}`, { block: "@theme static", dark: dark !== undefined });
@@ -1777,7 +1759,7 @@ describe("the colour tokens of the web app's classes", () => {
     }
     const problems: string[] = [];
     const seen = new Map<string, number>();
-    for (const { block, name, value } of TOKEN_DECLARATIONS) {
+    for (const { block, property: name, value } of TOKEN_DECLARATIONS) {
       if (PAGE_TOKEN.test(name)) continue;
       const scheme = block === "dark :root" ? "dark" : "light";
       const key = `${name} (${scheme})`;
@@ -1801,16 +1783,10 @@ describe("the colour tokens of the web app's classes", () => {
 
   test("each Table C consumer draws its assigned shadow or scrim token", () => {
     expect(TINT_CONSUMERS).toHaveLength(9);
-    const exportClasses: Readonly<Record<string, string>> = {
-      "theme/classes.ts detailsBackdrop25": classes.detailsBackdrop25,
-      "theme/classes.ts pageComposer.answering": classes.pageComposer.answering,
-      "theme/classes.ts pageComposer.box": classes.pageComposer.box,
-      "theme/classes.ts pageMenu": classes.pageMenu,
-    };
     const problems: string[] = [];
-    for (const [consumer, token, mark] of TINT_CONSUMERS) {
+    for (const [consumer, token, mark, exportClasses] of TINT_CONSUMERS) {
       const text =
-        exportClasses[consumer] ??
+        exportClasses ??
         stripComments(readFileSync(join(WEB_SRC_ROOT, consumer), "utf8"), consumer);
       if (!text.includes(mark)) problems.push(`${consumer}: names no ${mark}, its token ${token}`);
       for (const [other] of TINT_TOKENS) {
@@ -1825,16 +1801,13 @@ describe("the colour tokens of the web app's classes", () => {
   test("every colour export of classes.ts and shell-classes.ts resolves every colour utility and matches styles.css light and dark declarations", () => {
     const tables: ColourTables = {
       page: PAGE_COLOR_NAMES,
-      theme: themeColors(),
-      tints: themeTints(),
+      theme: THEME_COLOR_NAMES,
+      tints: THEME_TINT_NAMES,
     };
-    const problems: string[] =
-      tables.theme.size === 0 ? ["classes.ts exports no THEME_COLORS of colour pairs"] : [];
+    const problems = unpinnedFunctionExports();
     const read = new Set<string>();
     const tokens = new Set<string>();
-    for (const { classes: classString, path, problem } of exportClassStrings()) {
-      if (problem !== undefined) problems.push(problem);
-      if (classString === undefined) continue;
+    for (const [path, classString] of exportClassStrings()) {
       read.add(path);
       const reading = colourEntries(classString, tables);
       for (const token of reading.tokens) tokens.add(token);

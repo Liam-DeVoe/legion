@@ -25,7 +25,7 @@ import { resetTimestampTick } from "../features/refs/Timestamp";
 import { resetOpenedHits } from "../features/search/opened-hits";
 import { resetWriteStorage } from "../features/writes/write-storage";
 import { type Writes, watchWriteStores } from "../features/writes/write-store";
-import { ruleDeclarations, topLevelBlocks, withoutComments } from "../theme/css-source";
+import { themeTokenDeclarations } from "../theme/built-css-tokens";
 import {
   failOnActMessages,
   installActMessageRecorder,
@@ -203,17 +203,16 @@ globalThis.WebSocket = WebSocketStub as unknown as typeof WebSocket;
 // `@theme static` block, so each of them is set on the root element's own style, with the light
 // scheme's value as that block declares it: read from the style sheet itself, so no test keeps a
 // copy of a value. They are set as this file loads, for what a test file's module scope reads,
-// and again before each row, since a row may set one of its own or remove one.
-const STATIC_COLOR_TOKENS: readonly (readonly [property: string, value: string])[] = topLevelBlocks(
-  withoutComments(readFileSync(join(import.meta.dir, "..", "styles.css"), "utf8"))
-)
-  .filter(({ prelude }) => prelude.replace(/\s+/g, " ") === "@theme static")
-  .flatMap(({ body }) => ruleDeclarations(body))
-  .filter(({ property }) => property.startsWith("--color-"))
-  .map(({ property, value }) => [property, value] as const);
+// and again before each row, since a row may set one of its own or remove one. Only a token
+// whose value differs is written: each write rewrites the root element's `style` attribute.
+const STATIC_COLOR_TOKENS: readonly (readonly [property: string, value: string])[] =
+  themeTokenDeclarations(readFileSync(join(import.meta.dir, "..", "styles.css"), "utf8"))
+    .filter(({ block }) => block === "@theme static")
+    .map(({ property, value }) => [property, value] as const);
 function setStaticColorTokens(): void {
+  const style = document.documentElement.style;
   for (const [property, value] of STATIC_COLOR_TOKENS) {
-    document.documentElement.style.setProperty(property, value);
+    if (style.getPropertyValue(property) !== value) style.setProperty(property, value);
   }
 }
 setStaticColorTokens();

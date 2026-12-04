@@ -3,8 +3,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as ts from "typescript";
 
+import { themeTokenDeclarations } from "./built-css-tokens";
 import * as classes from "./classes";
-import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source";
+import { classStringsOf, SHELL_CLASS_FUNCTION_BRANCHES } from "./classes-in-build-css";
 import type * as P from "./palette";
 import { COLOR_FAMILIES } from "./raw-color-pattern";
 import * as shellClasses from "./shell-classes";
@@ -71,16 +72,16 @@ interface SwatchPair {
 // A class token's colour: what this step reads each composite's resting roles by, and what Step 4
 // holds to one for each property.
 
-/** The colour names Tailwind builds utilities for here: each `--color-*` token a top-level
- *  `@theme` block of `styles.css` declares (the issue page's, and the theme's), each shade of
- *  the installed palette, and the colour keywords. */
+/** The colour names of the tokens Tailwind builds utilities for here: each `--color-*` token a
+ *  top-level `@theme` or `@theme static` block of `styles.css` declares (the issue page's, and
+ *  the theme's). */
 const THEME_COLOUR_NAMES: ReadonlySet<string> = new Set(
-  topLevelBlocks(withoutComments(readFileSync(join(WEB_SRC_ROOT, "styles.css"), "utf8")))
-    .filter(({ prelude }) => /^@theme(?:\s|$)/.test(prelude.trim()))
-    .flatMap(({ body }) => ruleDeclarations(body))
-    .filter(({ property }) => property.startsWith("--color-"))
+  themeTokenDeclarations(readFileSync(join(WEB_SRC_ROOT, "styles.css"), "utf8"))
+    .filter(({ block }) => block !== "dark :root")
     .map(({ property }) => property.slice("--color-".length))
 );
+/** The other colour names Tailwind builds utilities for: each shade of the installed palette,
+ *  and the colour keywords. */
 const PALETTE_COLOUR = new RegExp(
   `^(?:(?:${COLOR_FAMILIES.join("|")})-\\d{2,3}|white|black|transparent|current|inherit)$`
 );
@@ -767,26 +768,23 @@ function lazily(read: () => ClassValue): () => ClassValue {
   };
 }
 
-/** The function exports of the modules of classes that hold class strings, and the arguments
- *  that give each of their branches. */
-const THEME_FUNCTION_BRANCHES: Readonly<Record<string, readonly boolean[]>> = {
-  inputClasses: [true, false],
-};
-
 /** An export of a module of classes, read as the component does, each token named by the
- *  export's path (`badgeMed.text`). A colour pair or a swatch holds no class. */
+ *  export's path (`badgeMed.text`). A function export reads as the branch its literal argument
+ *  gives (`SHELL_CLASS_FUNCTION_BRANCHES`), or as any of its branches for another argument. A
+ *  colour pair or a swatch holds no class. */
 function themeValue(value: unknown, path: string): ClassValue {
   if (typeof value === "string") return classValue(tokensOf(value, path));
   if (typeof value === "function") {
-    const branches = THEME_FUNCTION_BRANCHES[path.slice(path.lastIndexOf(".") + 1)];
+    const branches = SHELL_CLASS_FUNCTION_BRANCHES[path.slice(path.lastIndexOf(".") + 1)];
     if (branches === undefined) return { call: () => UNKNOWN, kind: "function" };
-    const branch = (argument: boolean): ClassValue => {
-      const result: unknown = Reflect.apply(value, undefined, [argument]);
-      return themeValue(result, `${path}(${argument})`);
-    };
+    const branch = ([label, classString]: readonly [string, string]): ClassValue =>
+      themeValue(classString, `${path}(${label})`);
     return {
-      call: ([first]) =>
-        first?.kind === "literal" ? branch(first.value) : unionOf(branches.map(branch)),
+      call: ([first]) => {
+        if (first?.kind !== "literal") return unionOf(branches.map(branch));
+        const chosen = branches.find(([label]) => label === String(first.value));
+        return chosen === undefined ? UNKNOWN : branch(chosen);
+      },
       kind: "function",
     };
   }
@@ -1165,30 +1163,6 @@ function oneColourScan(
   return { classNames, elements };
 }
 
-/** Each class string of an export of a module of classes, by its path, as `theme-colours.test.ts`
- *  reads them: strings, nested records and both branches of `inputClasses`. An array (the
- *  contrast checks, a list of other exports) and a colour pair or a swatch hold none. */
-function themeClassStrings(path: string, value: unknown, name: string): [string, string][] {
-  if (typeof value === "string") return [[path, value]];
-  if (typeof value === "function") {
-    return (THEME_FUNCTION_BRANCHES[name] ?? []).flatMap((argument) =>
-      themeClassStrings(`${path}(${argument})`, Reflect.apply(value, undefined, [argument]), name)
-    );
-  }
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    Array.isArray(value) ||
-    "oklch" in value ||
-    "light" in value
-  ) {
-    return [];
-  }
-  return Object.entries(value).flatMap(([key, inner]) =>
-    themeClassStrings(`${path}.${key}`, inner, name)
-  );
-}
-
 /** Every non-test `.tsx` file under `web/src`: no `.test.` in its name, outside `__tests__`. */
 function componentSources(dir: string): string[] {
   const files: string[] = [];
@@ -1212,16 +1186,15 @@ test("no element composes two distinct colour utilities of one property under on
     classNames += scan.classNames;
     elements.push(...scan.elements);
   }
-  const themeStrings = (
-    [
-      ["theme/shell-classes.ts", shellClasses],
-      ["theme/classes.ts", classes],
-    ] as const
-  ).flatMap(([file, module]) =>
-    Object.entries(module).flatMap(([name, value]) =>
-      themeClassStrings(`${file} ${name}`, value, name)
-    )
-  );
+  const themeStrings = [
+    ...classStringsOf(shellClasses, SHELL_CLASS_FUNCTION_BRANCHES).map(
+      ([path, value]): [string, string] => [`theme/shell-classes.ts ${path}`, value]
+    ),
+    ...classStringsOf(classes).map(([path, value]): [string, string] => [
+      `theme/classes.ts ${path}`,
+      value,
+    ]),
+  ];
   const themeConflicts = themeStrings.flatMap(([path, classString]) =>
     conflictsOf({ keys: new Map(), pieces: tokensOf(classString) }).map(
       (conflict) => `${path}: ${describeConflict(conflict)}`

@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { linkedStylesheets, rootTokenNames } from "./built-css-tokens";
+import { linkedStylesheets, rootTokenNames, themeTokenDeclarations } from "./built-css-tokens";
 import * as classes from "./classes";
-import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source";
 import * as shellClasses from "./shell-classes";
 
 /**
@@ -25,46 +24,75 @@ import * as shellClasses from "./shell-classes";
 const DIST_DIR = join(import.meta.dir, "..", "..", "dist");
 const STYLES_CSS = join(import.meta.dir, "..", "styles.css");
 
-/** The exports of the modules of classes that hold no class: the colour tables, whose values are
- *  the colour pairs each token renders. */
-const COLOUR_TABLES: ReadonlySet<string> = new Set(["PAGE_COLORS", "THEME_COLORS"]);
+/** The branches of each function export of a module of classes: the argument that gives each, as
+ *  written, and the class string it returns there. */
+type FunctionBranches = Readonly<
+  Record<string, readonly (readonly [label: string, value: string])[]>
+>;
 
-/** Adds to `tokens` each class token of `value`: a class string, or a plain record of them at
- *  any depth (`pageComposer.chipOff.ask`). An array (the contrast checks, the tints, a list of
- *  other exports), a colour pair and a swatch hold no class. */
-function addClassTokens(value: unknown, tokens: Set<string>): void {
-  if (typeof value === "string") {
-    for (const token of value.split(/\s+/)) {
-      if (token.length > 0) {
-        tokens.add(token);
+/** `shell-classes.ts`'s function exports, by their branches. `inputClasses(recessed)` returns one
+ *  of two literal strings chosen at runtime — both are static text in shell-classes.ts
+ *  (Tailwind's scanner sees both), but neither is reachable by iterating the module's own
+ *  exports, since the function itself is the export. */
+export const SHELL_CLASS_FUNCTION_BRANCHES: FunctionBranches = {
+  inputClasses: [
+    ["true", shellClasses.inputClasses(true)],
+    ["false", shellClasses.inputClasses(false)],
+  ],
+};
+
+/**
+ * Each class string an export of the module of classes `mod` holds, by the path a reader writes
+ * it at: a class string, a plain record of them at any depth (`pageComposer.chipOff.ask`), and
+ * each branch `functionBranches` gives a function export (`inputClasses(true)`). An array (the
+ * contrast checks, the tints, a list of other exports), a colour pair (`PAGE_COLORS` and
+ * `THEME_COLORS` hold nothing else), a swatch and a function export with no branches given hold
+ * none.
+ */
+export function classStringsOf(
+  mod: Readonly<Record<string, unknown>>,
+  functionBranches: FunctionBranches = {}
+): [path: string, value: string][] {
+  const found: [path: string, value: string][] = [];
+  const visit = (path: string, value: unknown): void => {
+    if (typeof value === "string") {
+      found.push([path, value]);
+    } else if (
+      typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      !("oklch" in value) &&
+      !("light" in value && "dark" in value)
+    ) {
+      for (const [key, nested] of Object.entries(value)) {
+        visit(`${path}.${key}`, nested);
       }
     }
-  } else if (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    !("oklch" in value) &&
-    !("light" in value && "dark" in value)
-  ) {
-    for (const nested of Object.values(value)) {
-      addClassTokens(nested, tokens);
+  };
+  for (const [name, value] of Object.entries(mod)) {
+    if (typeof value !== "function") {
+      visit(name, value);
+      continue;
+    }
+    for (const [label, branch] of functionBranches[name] ?? []) {
+      found.push([`${name}(${label})`, branch]);
     }
   }
+  return found;
 }
 
 /** Every class token an export of `classes.ts` or `shell-classes.ts` can produce. */
 export function collectClassTokens(): Set<string> {
   const tokens = new Set<string>();
-  for (const [name, value] of [...Object.entries(classes), ...Object.entries(shellClasses)]) {
-    if (!COLOUR_TABLES.has(name)) {
-      addClassTokens(value, tokens);
+  for (const [, classString] of [
+    ...classStringsOf(classes),
+    ...classStringsOf(shellClasses, SHELL_CLASS_FUNCTION_BRANCHES),
+  ]) {
+    for (const token of classString.split(/\s+/)) {
+      if (token.length > 0) {
+        tokens.add(token);
+      }
     }
-  }
-  // `inputClasses(recessed)` returns one of two literal strings chosen at runtime — both are
-  // static text in shell-classes.ts (Tailwind's scanner sees both), but neither is reachable by
-  // iterating the module's own exports, since the function itself is the export.
-  for (const recessed of [true, false]) {
-    addClassTokens(shellClasses.inputClasses(recessed), tokens);
   }
   return tokens;
 }
@@ -80,26 +108,19 @@ function escapeClassName(token: string): string {
   return token.replace(/[^A-Za-z0-9_-]/g, "\\$&");
 }
 
-/** The `--color-*` tokens `styles.css` declares: `light`, each of a top-level `@theme` or
- *  `@theme static` block; `dark`, each of the `:root` of a top-level dark-scheme block, whose
- *  shape the build keeps as written, so `rootTokenNames` reads it in either. */
+/** The `--color-*` tokens `styles.css` declares (`themeTokenDeclarations`): `light`, each of a
+ *  top-level `@theme` or `@theme static` block; `dark`, each of the `:root` of a top-level
+ *  dark-scheme block. */
 function sourceTokenNames(css: string): {
   readonly light: ReadonlySet<string>;
   readonly dark: ReadonlySet<string>;
 } {
   const light = new Set<string>();
-  for (const block of topLevelBlocks(withoutComments(css))) {
-    const prelude = block.prelude.replace(/\s+/g, " ");
-    if (prelude !== "@theme" && prelude !== "@theme static") {
-      continue;
-    }
-    for (const { property } of ruleDeclarations(block.body)) {
-      if (property.startsWith("--color-")) {
-        light.add(property);
-      }
-    }
+  const dark = new Set<string>();
+  for (const { block, property } of themeTokenDeclarations(css)) {
+    (block === "dark :root" ? dark : light).add(property);
   }
-  return { dark: rootTokenNames(css).dark, light };
+  return { dark, light };
 }
 
 function main(): void {
