@@ -87,8 +87,8 @@ async function shapePosition(
  *  its `styles.css` tokens, with each 3-digit hex the build shortened (`#ffffff` to `#fff`) written
  *  out to 6 digits, as the tokens are written. The chart is found as `chartReading` finds it; null
  *  until it exists and has taken its first option. */
-async function chartColours(page: Page): Promise<Record<string, string | undefined> | null> {
-  const read = await page.evaluate(async () => {
+function chartColours(page: Page): Promise<Record<string, string | undefined> | null> {
+  return page.evaluate(async () => {
     interface Style {
       borderColor?: string;
       color?: string;
@@ -129,7 +129,7 @@ async function chartColours(page: Page): Promise<Record<string, string | undefin
     if (option === undefined) return null;
     const axis = option.yAxis?.[0];
     const series = (name: string) => option.series?.find((candidate) => candidate.name === name);
-    return {
+    const colours = {
       axis: axis?.axisLine?.lineStyle?.color,
       deploy: series("Deploys")?.itemStyle?.color,
       deployOutline: series("Deploys")?.itemStyle?.borderColor,
@@ -140,14 +140,13 @@ async function chartColours(page: Page): Promise<Record<string, string | undefin
       split: axis?.splitLine?.lineStyle?.color,
       waiting: series("Waiting to deploy")?.lineStyle?.color,
     };
+    return Object.fromEntries(
+      Object.entries(colours).map(([part, colour]) => [
+        part,
+        colour?.toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, "#$1$1$2$2$3$3"),
+      ])
+    );
   });
-  if (read === null) return null;
-  return Object.fromEntries(
-    Object.entries(read).map(([part, colour]) => [
-      part,
-      colour?.toLowerCase().replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/, "#$1$1$2$2$3$3"),
-    ])
-  );
 }
 
 /** Opens the seeded timeline and waits for its chart to paint run 500's deploy and to have taken

@@ -1358,7 +1358,12 @@ html:has([data-issue-page])
   }
 }
 
-::highlight(dispatch-search) {
+/* Scoped to `:root`: CSS Highlight Inheritance carries `background-color` and `color` from
+   `:root::highlight(...)` to every descendant, whereas a bare `::highlight(...)`
+   (`*::highlight(...)`) with `var(--color-...)` attaches root custom-property highlight
+   invalidation to every element and increases style recalculations under
+   `html:has([data-issue-page])`. */
+:root::highlight(dispatch-search) {
   background-color: var(--color-search-highlight);
   color: var(--color-root-ink);
 }

@@ -15,13 +15,30 @@ import { ruleDeclarations, topLevelBlocks, withoutComments } from "./css-source"
  *  single-quoted or bare. */
 const LINK_TAG = /<link\b([^>]*)>/gi;
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-const HTML_COMMENT = /<!--[\s\S]*?-->/g;
+
+/** The HTML page `html` with its comments taken out, read from left to right: a comment opens at
+ *  `<!--` and closes at the first `-->` after it, and one left unclosed runs to the end. It finds
+ *  each comment by index rather than by a pattern's `replace`, which CodeQL reads as an incomplete
+ *  sanitization (`js/incomplete-multi-character-sanitization`). */
+function withoutHtmlComments(html: string): string {
+  let kept = "";
+  let cursor = 0;
+  while (cursor < html.length) {
+    const open = html.indexOf("<!--", cursor);
+    if (open === -1) return kept + html.slice(cursor);
+    kept += html.slice(cursor, open);
+    const close = html.indexOf("-->", open + 4);
+    if (close === -1) return kept;
+    cursor = close + 3;
+  }
+  return kept;
+}
 
 /** The `href` of each `<link rel="stylesheet">` of the HTML page `html`, in the order written; a
  *  link inside a comment is none. */
 export function linkedStylesheets(html: string): string[] {
   const hrefs: string[] = [];
-  for (const [, attributes] of html.replace(HTML_COMMENT, "").matchAll(LINK_TAG)) {
+  for (const [, attributes] of withoutHtmlComments(html).matchAll(LINK_TAG)) {
     const values = new Map<string, string>();
     for (const [, name, double, single, bare] of attributes.matchAll(ATTRIBUTE)) {
       values.set(name.toLowerCase(), double ?? single ?? bare ?? "");

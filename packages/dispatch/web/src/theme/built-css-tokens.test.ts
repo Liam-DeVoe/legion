@@ -20,6 +20,24 @@ test("finds the stylesheet the built index.html links", () => {
   expect(linkedStylesheets(BUILT_INDEX)).toEqual(["/assets/index-BsWGiEj6.css"]);
 });
 
+test("a stylesheet link inside a comment, after an unclosed one or inside overlapping ones links nothing", () => {
+  // A comment closes at the first `-->` after its `<!--`, so the second `-->` of the overlapping
+  // pair is text and the link after it is linked; the last comment is never closed.
+  const html = [
+    '<link rel="stylesheet" href="/assets/before.css">',
+    '<!-- <link rel="stylesheet" href="/assets/in-comment.css"> -->',
+    '<link rel="stylesheet" href="/assets/between.css">',
+    '<!--<!-- <link rel="stylesheet" href="/assets/in-overlap.css"> -->-->',
+    '<link rel="stylesheet" href="/assets/after-overlap.css">',
+    '<!-- <link rel="stylesheet" href="/assets/after-unclosed.css">',
+  ].join("\n");
+  expect(linkedStylesheets(html)).toEqual([
+    "/assets/before.css",
+    "/assets/between.css",
+    "/assets/after-overlap.css",
+  ]);
+});
+
 test("reads the light --color-* tokens of the minified theme layer", () => {
   const { dark, light } = rootTokenNames(BUILT_LIGHT);
   // A class role, a page token, a token of `@theme static` that only a script reads, one the
