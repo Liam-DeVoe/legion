@@ -58,7 +58,6 @@ type scale is the base guide's: 22 px, 15 px, `text-sm` and `text-xs`.
 <Button variant="danger">Revoke</Button>
 <Button variant="ghost" iconOnly aria-label="Close"><CloseIcon /></Button>
 <Button variant="primary" loading>Saving…</Button>
-<Button aria-pressed={on} onClick={toggle}>Wrap</Button>    {/* a toggle: the pressed fill */}
 <Link className={buttonClassName({ variant: "primary" })} to="/">Back to inbox</Link>
 ```
 
@@ -75,19 +74,20 @@ type scale is the base guide's: 22 px, 15 px, `text-sm` and `text-xs`.
   `loading` holds the button as `heldPress` does (`held-press.ts`): `aria-disabled` and
   `aria-busy`, never `disabled`, so it keeps the focus and its Tab stop, and a press or a form's
   submission through it does nothing. It draws a spinner.
-- A toggle (`aria-pressed`) is `secondary` or `ghost`: the pressed fill is drawn for their text,
-  and `primary` takes none. A set of toggles of which one is chosen is a `SegmentedControl`.
+- A button is no toggle. An on-or-off state the reader presses is a `Chip`, and one choice of
+  several is a `SegmentedControl`: each draws its state with more than a fill.
 - A button with text reads as a verb: "Save", "New project". No trailing punctuation.
 
 ## Fields
 
 ```tsx
 const id = useId();
-<Field label="Name" htmlFor={`${id}-name`} error={refusal} errorId={`${id}-name-error`}>
+const error = refusal ?? undefined;                  // a refusal is often `string | null`
+<Field label="Name" htmlFor={`${id}-name`} error={error} errorId={`${id}-name-error`}>
   <Input
     id={`${id}-name`}
-    aria-invalid={refusal !== undefined}
-    aria-describedby={refusal === undefined ? undefined : `${id}-name-error`}
+    aria-invalid={error !== undefined}
+    aria-describedby={error === undefined ? undefined : `${id}-name-error`}
     value={name}
     onChange={…}
   />
@@ -111,7 +111,8 @@ const id = useId();
   `legend`, or a label that is not a `Field`'s, use `fieldLabelClassName`.
 - A field carries no help text: no sentence under it, in its placeholder or in a tooltip that
   explains how the app works (`packages/dispatch/AGENTS.md`). The line under a field is its error
-  alone, and the control names it with `aria-describedby` and `aria-invalid`.
+  alone, and the control names it with `aria-describedby` and `aria-invalid`. `error` is a
+  string: the page tests `error !== undefined` once, for the line and for the control.
 - The fields of a form are 16 px apart (`gap-4`). A label, its control and its error are 8 px
   apart, which is `Field`'s own gap.
 - A checkbox or a radio keeps the native control: `<label className="flex items-center gap-2
@@ -163,7 +164,9 @@ outside `theme/` fails `no-raw-colors.test.ts`. A pair of text and fill a page d
 
 - `styles.css` defines the focus colour, not a ring. `Button` and the fields draw the ring that
   `SegmentedControl` and `SearchBox` draw (`focus-visible:ring-2` in `focusVisibleRing`), apart
-  from the field's rule, so an invalid field still shows its focus. Do not write another.
+  from the field's rule, so an invalid field still shows its focus. `focus-visible:outline-hidden`
+  goes with it: forced colours drop the ring's shadow, and draw that outline in its place. Do not
+  write another ring, and do not use `outline-none`, which draws nothing there.
 - Disabled is each variant's own look. Do not add `opacity-50` to a `Button`.
 
 ## The new issue page is separate

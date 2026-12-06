@@ -42,8 +42,9 @@ const AREA_SIZES: Record<ControlSize, string> = {
 
 /** The text, the placeholder, the look while disabled or held (`refused:`, which a held panel
  *  trigger takes through `aria-disabled`), and the rule of a refused value. The focus ring is
- *  drawn apart from the rule, so a field whose rule is the danger colour still shows its focus. */
-const STATE = `text-ink-primary placeholder:text-ink-muted refused:cursor-not-allowed refused:bg-surface-muted refused:text-ink-muted aria-invalid:border-danger focus-visible:ring-2 ${focusVisibleRing}`;
+ *  drawn apart from the rule, so a field whose rule is the danger colour still shows its focus, and
+ *  `outline-hidden` draws an outline where forced colours drop the ring's shadow. */
+const STATE = `text-ink-primary placeholder:text-ink-muted refused:cursor-not-allowed refused:bg-surface-muted refused:text-ink-muted aria-invalid:border-danger focus-visible:ring-2 focus-visible:outline-hidden ${focusVisibleRing}`;
 
 /**
  * The field's look without its size: its corners, its rule and its colours in every state. For
@@ -58,7 +59,7 @@ export function fieldLookClassName({
 }
 
 function look(sizing: string, options: FieldLook): string {
-  return `block min-w-0 text-sm outline-none ${sizing} ${fieldLookClassName(options)}`;
+  return `block min-w-0 text-sm ${sizing} ${fieldLookClassName(options)}`;
 }
 
 function sized(size: ControlSize | undefined): string {
@@ -182,7 +183,7 @@ export function Field({
 }: {
   children: ReactNode;
   className?: string;
-  error?: ReactNode;
+  error?: string;
   errorId?: string;
   htmlFor: string;
   label: ReactNode;
@@ -193,7 +194,7 @@ export function Field({
         {label}
       </label>
       {children}
-      {error !== undefined && error !== null && error !== false ? (
+      {error !== undefined ? (
         <p className={`text-xs ${dangerText}`} id={errorId} role="alert">
           {error}
         </p>

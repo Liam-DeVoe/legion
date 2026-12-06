@@ -17,16 +17,11 @@ import { type ControlSize, controlPadding } from "./control-names";
 /** The one button (`DESIGN.md`). */
 export type ButtonVariant = "danger" | "ghost" | "primary" | "secondary";
 
-/** A toggle while it is on (`aria-pressed`): the muted fill. Only the variants whose text keeps
- *  its contrast on that fill take it: the primary's text is drawn for the accent fill, so a
- *  toggle is never `primary`. Written whole so Tailwind's scanner sees the class. */
-const PRESSED = "aria-pressed:bg-surface-muted";
-
 const VARIANTS: Record<ButtonVariant, string> = {
-  danger: `border ${secondaryButtonBorder} ${surfaceBg} ${dangerText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText} refused:cursor-not-allowed ${PRESSED}`,
-  ghost: `${secondaryButtonText} not-refused:hover:bg-surface-muted not-refused:hover:text-ink-primary ${secondaryButtonDisabledText} refused:cursor-not-allowed ${PRESSED}`,
+  danger: `border ${secondaryButtonBorder} ${surfaceBg} ${dangerText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText} refused:cursor-not-allowed`,
+  ghost: `${secondaryButtonText} not-refused:hover:bg-surface-muted not-refused:hover:text-ink-primary ${secondaryButtonDisabledText} refused:cursor-not-allowed`,
   primary: `${primaryButtonBg} ${primaryButtonEnabledHoverBg} ${primaryButtonDisabled}`,
-  secondary: `border ${secondaryButtonBorder} ${surfaceBg} ${secondaryButtonText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText} refused:cursor-not-allowed ${PRESSED}`,
+  secondary: `border ${secondaryButtonBorder} ${surfaceBg} ${secondaryButtonText} ${secondaryButtonHoverBorder} ${secondaryButtonDisabledText} refused:cursor-not-allowed`,
 };
 
 /** The size is the page's, as every shared control's is (`control-names.ts`): the height and
@@ -46,8 +41,9 @@ const ICON_SIZES: Record<ControlSize, string> = {
 };
 
 /** The focus ring is the one `SegmentedControl` and `SearchBox` draw: `styles.css` defines the
- *  focus colour, and each control draws its own ring in it. */
-const SHAPE = `inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap select-none outline-none focus-visible:ring-2 ${focusVisibleRing}`;
+ *  focus colour, and each control draws its own ring in it. `outline-hidden` keeps the outline
+ *  out of the ring's way, and draws it where forced colours drop the ring's shadow. */
+const SHAPE = `inline-flex shrink-0 items-center justify-center rounded-md text-sm font-medium whitespace-nowrap select-none focus-visible:ring-2 focus-visible:outline-hidden ${focusVisibleRing}`;
 
 export interface ButtonLook {
   /** A square button holding one icon. It needs an `aria-label`. */
@@ -91,8 +87,8 @@ export interface ButtonProps
 /**
  * `primary` is the filled accent, one per view; `secondary` the default; `ghost` for an action
  * inside a row or a toolbar; `danger` for what destroys. `type` defaults to `button`, so a
- * button inside a form submits only when it says `submit`. A toggle passes `aria-pressed` and
- * takes the pressed fill from it.
+ * button inside a form submits only when it says `submit`. A button is no toggle: a pressed
+ * on-or-off state is a `Chip`, and one choice of several is a `SegmentedControl`.
  */
 export function Button({
   "aria-disabled": ariaDisabled,
