@@ -7,13 +7,18 @@ import type {
 } from "react";
 
 import { textMutedOnCanvas } from "../theme/classes";
-import { dangerText, inputClasses, textSecondaryOnCanvas } from "../theme/shell-classes";
+import {
+  dangerText,
+  focusVisibleRing,
+  inputClasses,
+  textSecondaryOnCanvas,
+} from "../theme/shell-classes";
 import { type ControlSize, controlPadding } from "./control-names";
+import { ChevronIcon } from "./DisclosureToggle";
 
 /**
  * The one field (`DESIGN.md`): an input, a select and a textarea in one shape, and `Field`, which
- * labels one. Nothing on `main` draws it yet: a page takes it when it is moved onto the control
- * system. A search box is not a field: it is `SearchBox.tsx`.
+ * labels one. A search box is not a field: it is `SearchBox.tsx`.
  */
 
 /** Where the field sits: on the page (`canvas`, the default), or inside a card (`recessed`),
@@ -28,24 +33,17 @@ export interface FieldLook {
   surface?: FieldSurface;
 }
 
-/** The type at each size: 14 px at the comfortable size, 13 px at the compact ones. */
-const TYPE: Record<ControlSize, string> = {
-  comfortable: "text-sm",
-  compact: "text-[13px]",
-  toolbar: "text-[13px]",
-};
-
-/** The textarea's own sizes: it has no fixed height, only the same inset and type. */
+/** The textarea's own sizes: it has no fixed height, only the same inset. */
 const AREA_SIZES: Record<ControlSize, string> = {
-  comfortable: "min-h-16 px-3 py-2 text-sm",
-  compact: "min-h-14 px-2 py-1 text-[13px]",
-  toolbar: "min-h-14 px-2 py-1 text-[13px]",
+  comfortable: "min-h-16 px-3 py-2",
+  compact: "min-h-14 px-2 py-1",
+  toolbar: "min-h-14 px-2 py-1",
 };
 
-/** The text, the placeholder, the look while disabled and the rule of a refused value. Each is
- *  a theme token, and each pair is one `classes.ts` holds to its contrast. */
-const STATE =
-  "text-ink-primary placeholder:text-ink-muted disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted aria-invalid:border-danger";
+/** The text, the placeholder, the look while disabled or held (`refused:`, which a held panel
+ *  trigger takes through `aria-disabled`), and the rule of a refused value. The focus ring is
+ *  drawn apart from the rule, so a field whose rule is the danger colour still shows its focus. */
+const STATE = `text-ink-primary placeholder:text-ink-muted refused:cursor-not-allowed refused:bg-surface-muted refused:text-ink-muted aria-invalid:border-danger focus-visible:ring-2 ${focusVisibleRing}`;
 
 /**
  * The field's look without its size: its corners, its rule and its colours in every state. For
@@ -60,12 +58,11 @@ export function fieldLookClassName({
 }
 
 function look(sizing: string, options: FieldLook): string {
-  return `block min-w-0 outline-none ${sizing} ${fieldLookClassName(options)}`;
+  return `block min-w-0 text-sm outline-none ${sizing} ${fieldLookClassName(options)}`;
 }
 
 function sized(size: ControlSize | undefined): string {
-  const at = size ?? "comfortable";
-  return `${controlPadding[at]} ${TYPE[at]}`;
+  return controlPadding[size ?? "comfortable"];
 }
 
 /** The field fills its container unless the caller's placement names a width of its own: two
@@ -83,7 +80,7 @@ export function inputClassName(options: FieldLook = {}): string {
 }
 
 /** A native select's class string: the input's, with the native arrow replaced by `Select`'s
- *  own chevron, so it needs room at its trailing edge. */
+ *  chevron, so it needs room at its trailing edge. */
 export function selectClassName(options: FieldLook = {}): string {
   return `${look(sized(options.size), options)} w-full appearance-none truncate pr-7`;
 }
@@ -137,8 +134,9 @@ export function Textarea({
 }
 
 /**
- * A native `<select>` in the field's shape, with one chevron of its own in place of the
- * platform's arrow. `className` places the wrapper (its width); the select fills it.
+ * A native `<select>` in the field's shape, with the shared chevron (`ChevronIcon`) in place of
+ * the platform's arrow. `className` places the wrapper, by the same width rule as `Input`'s; the
+ * select fills it.
  */
 export function Select({
   children,
@@ -152,73 +150,54 @@ export function Select({
   FieldLook &
   Placement & { ref?: Ref<HTMLSelectElement> }): ReactNode {
   return (
-    <span className={`relative inline-flex min-w-0 ${className ?? "w-full"}`}>
+    <span className={`relative inline-flex min-w-0 ${widthOf(className)}`}>
       <select className={selectClassName({ mono, size, surface })} ref={ref} {...rest}>
         {children}
       </select>
-      <svg
-        aria-hidden="true"
-        className={`pointer-events-none absolute top-1/2 right-2 size-4 -translate-y-1/2 ${textMutedOnCanvas}`}
-        fill="none"
-        viewBox="0 0 16 16"
+      <span
+        className={`pointer-events-none absolute top-1/2 right-2 flex -translate-y-1/2 ${textMutedOnCanvas}`}
       >
-        <path
-          d="M4.5 6.5 8 10l3.5-3.5"
-          stroke="currentColor"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="1.5"
-        />
-      </svg>
+        <ChevronIcon expanded={false} />
+      </span>
     </span>
   );
 }
 
 /** A field's label as a class string, for a host whose label is not `Field`'s (a `legend`). */
-export const fieldLabelClassName = `block text-[13px] font-medium ${textSecondaryOnCanvas}`;
-/** The line under a field that says what it is for. */
-export const fieldHintClassName = `text-xs ${textMutedOnCanvas}`;
+export const fieldLabelClassName = `block text-xs font-medium ${textSecondaryOnCanvas}`;
 
 /**
- * One labelled field: the label above its control, a hint under it, and the error in the hint's
- * place. The label names the control that carries the id `htmlFor` (`useId()` gives one). `hint`
- * and `error` are plain lines: a control that should be described by one passes its own
- * `aria-describedby` and the same id as `hintId`.
+ * One labelled field: the label above its control, and the error under it when the value is
+ * refused. The label names the control that carries the id `htmlFor` (`useId()` gives one). The
+ * error carries `errorId`, which the control names in its `aria-describedby`, with
+ * `aria-invalid`, so a screen reader reads the refusal with the control.
  */
 export function Field({
   children,
   className,
   error,
-  hint,
-  hintId,
+  errorId,
   htmlFor,
   label,
 }: {
   children: ReactNode;
   className?: string;
   error?: ReactNode;
-  hint?: ReactNode;
-  hintId?: string;
+  errorId?: string;
   htmlFor: string;
   label: ReactNode;
 }): ReactNode {
-  const below =
-    error !== undefined && error !== null && error !== false ? (
-      <p className={`text-xs ${dangerText}`} id={hintId} role="alert">
-        {error}
-      </p>
-    ) : hint === undefined ? null : (
-      <p className={fieldHintClassName} id={hintId}>
-        {hint}
-      </p>
-    );
   return (
-    <div className={`flex min-w-0 flex-col gap-1.5 ${className ?? ""}`}>
+    <div className={`flex min-w-0 flex-col gap-2 ${className ?? ""}`}>
       <label className={fieldLabelClassName} htmlFor={htmlFor}>
         {label}
       </label>
       {children}
-      {below}
+      {error !== undefined && error !== null && error !== false ? (
+        <p className={`text-xs ${dangerText}`} id={errorId} role="alert">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

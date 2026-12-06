@@ -3,8 +3,8 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { textMutedOnCanvas } from "../theme/classes";
 import { card } from "../theme/shell-classes";
 
-// The page's layout pieces (`DESIGN.md`). Nothing on `main` draws them yet: a page takes them
-// when it is moved onto the control system.
+// The page's layout pieces (`DESIGN.md`). A title or a description breaks inside a long word
+// (`[overflow-wrap:anywhere]`), so an unbroken name never widens the page.
 
 /**
  * A page's head: its title at 22 px, one line under it saying what the page is, and its actions
@@ -24,9 +24,13 @@ export function PageHeader({
 }): ReactNode {
   return (
     <header className="mb-6">
-      {eyebrow === undefined ? null : <div className="mb-1 text-sm">{eyebrow}</div>}
+      {eyebrow === undefined ? null : (
+        <div className="mb-1 text-sm [overflow-wrap:anywhere]">{eyebrow}</div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <h1 className="min-w-0 text-[22px] leading-8 font-semibold tracking-tight">{title}</h1>
+        <h1 className="min-w-0 text-[22px] leading-8 font-semibold tracking-tight [overflow-wrap:anywhere]">
+          {title}
+        </h1>
         {actions === undefined ? null : (
           <div className="flex min-h-8 max-w-full min-w-0 flex-wrap items-center gap-2">
             {actions}
@@ -34,7 +38,9 @@ export function PageHeader({
         )}
       </div>
       {description === undefined ? null : (
-        <p className={`mt-1 max-w-3xl text-sm ${textMutedOnCanvas}`}>{description}</p>
+        <p className={`mt-1 max-w-3xl text-sm [overflow-wrap:anywhere] ${textMutedOnCanvas}`}>
+          {description}
+        </p>
       )}
     </header>
   );
@@ -63,7 +69,10 @@ export function SectionHeader({
   return (
     <div className="mb-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Heading className="min-w-0 text-[15px] leading-6 font-semibold" id={id}>
+        <Heading
+          className="min-w-0 text-[15px] leading-6 font-semibold [overflow-wrap:anywhere]"
+          id={id}
+        >
           {title}
         </Heading>
         {action === undefined ? null : (
@@ -71,7 +80,9 @@ export function SectionHeader({
         )}
       </div>
       {description === undefined ? null : (
-        <p className={`mt-1 max-w-3xl text-sm ${textMutedOnCanvas}`}>{description}</p>
+        <p className={`mt-1 max-w-3xl text-sm [overflow-wrap:anywhere] ${textMutedOnCanvas}`}>
+          {description}
+        </p>
       )}
     </div>
   );

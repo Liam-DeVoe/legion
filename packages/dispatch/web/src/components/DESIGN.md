@@ -8,20 +8,16 @@ radius, and every block of a page starts at the same left edge. If you are about
 height, a radius, a border colour or a hover on a `<button>`, an `<input>` or a page head, use
 the component instead.
 
-`Button.tsx`, `Field.tsx` and `Layout.tsx` are new, and no page draws them yet. A page moves onto
-them in a pull request of its own, which changes that page's look and its screenshot baselines.
-Until then a page keeps the controls it draws today.
-
 ## Which component for what
 
 | You need | Use | From |
 | --- | --- | --- |
 | A button | `<Button variant size>` | `Button.tsx` |
 | A link or `summary` that looks like a button | `buttonClassName({ variant, size })` | `Button.tsx` |
-| A view switch (List or Board) | `segmentedClassName` on the `fieldset`, `ghost` toggle Buttons inside | `Button.tsx` |
+| A view switch (List or Board) | `<SegmentedControl>` | `SegmentedControl.tsx` |
 | A button that says why it is refused | `<RefusableButton>` | `RefusableButton.tsx` |
 | A text input, select or textarea | `<Input>`, `<Select>`, `<Textarea>` | `Field.tsx` |
-| A label above a control, a hint or an error below it | `<Field label hint error>` | `Field.tsx` |
+| A label above a control, and its error below it | `<Field label error>` | `Field.tsx` |
 | The head of a page | `<PageHeader title description actions eyebrow>` | `Layout.tsx` |
 | The head of a section | `<SectionHeader title description action>` | `Layout.tsx` |
 | A bordered surface | `<Card>` or `cardClassName()` | `Layout.tsx` |
@@ -46,11 +42,12 @@ Every control takes its size from the page as a `ControlSize` (`control-names.ts
 touch target, so `Button`, `Input` and `Select` at one size line up with a `SearchBox` or a
 `Chip` at the same size. Do not mix sizes in one row.
 
-- `comfortable` (the default): 44 px, 14 px text.
-- `compact`: 44 px where a finger is the pointer, 32 px from `md`, 13 px text.
+- `comfortable` (the default): 44 px.
+- `compact`: 44 px where a finger is the pointer, 32 px from `md`.
 - `toolbar`: 44 px below 1280 px, and 34 px from 1280 px up, the height of a table toolbar.
 
-12 px text is for metadata (badges, counts, hints, table heads), never for a control.
+`Button`, `Input`, `Select` and `Textarea` draw `text-sm` at every size, as `SearchBox` does. The
+type scale is the base guide's: 22 px, 15 px, `text-sm` and `text-xs`.
 
 ## Buttons
 
@@ -61,7 +58,7 @@ touch target, so `Button`, `Input` and `Select` at one size line up with a `Sear
 <Button variant="danger">Revoke</Button>
 <Button variant="ghost" iconOnly aria-label="Close"><CloseIcon /></Button>
 <Button variant="primary" loading>Saving…</Button>
-<Button aria-pressed={on} onClick={toggle}>Board</Button>   {/* a toggle: the pressed fill */}
+<Button aria-pressed={on} onClick={toggle}>Wrap</Button>    {/* a toggle: the pressed fill */}
 <Link className={buttonClassName({ variant: "primary" })} to="/">Back to inbox</Link>
 ```
 
@@ -75,20 +72,30 @@ touch target, so `Button`, `Input` and `Select` at one size line up with a `Sear
 - `className` is for placement only: a margin, `w-full`, a grid cell. Never a colour, a height,
   a radius, a padding or a font.
 - `disabled` and `aria-disabled` both draw the look of a button that cannot be pressed.
-  `loading` disables the button and draws a spinner.
+  `loading` holds the button as `heldPress` does (`held-press.ts`): `aria-disabled` and
+  `aria-busy`, never `disabled`, so it keeps the focus and its Tab stop, and a press or a form's
+  submission through it does nothing. It draws a spinner.
+- A toggle (`aria-pressed`) is `secondary` or `ghost`: the pressed fill is drawn for their text,
+  and `primary` takes none. A set of toggles of which one is chosen is a `SegmentedControl`.
 - A button with text reads as a verb: "Save", "New project". No trailing punctuation.
 
 ## Fields
 
 ```tsx
 const id = useId();
-<Field label="Name" htmlFor={`${id}-name`} hint="Shown in the sidebar." error={refusal}>
-  <Input id={`${id}-name`} value={name} onChange={…} />
+<Field label="Name" htmlFor={`${id}-name`} error={refusal} errorId={`${id}-name-error`}>
+  <Input
+    id={`${id}-name`}
+    aria-invalid={refusal !== undefined}
+    aria-describedby={refusal === undefined ? undefined : `${id}-name-error`}
+    value={name}
+    onChange={…}
+  />
 </Field>
 <Field label="Default assignee" htmlFor={`${id}-assignee`}>
   <Select id={`${id}-assignee`} value={v} onChange={…}>…</Select>
 </Field>
-<Field label="Production jobs" htmlFor={`${id}-jobs`} hint="One per line.">
+<Field label="Production jobs" htmlFor={`${id}-jobs`}>
   <Textarea id={`${id}-jobs`} mono rows={3} />
 </Field>
 ```
@@ -101,9 +108,11 @@ const id = useId();
 - A control that must read as a field without being one (the trigger of a list that opens a
   panel) takes `fieldLookClassName()`: the field's corners, rule and colours, without its size.
 - A label goes **above** its control. Use `Field`, whose `htmlFor` is the control's `id`. For a
-  `legend`, or a label that is not a `Field`'s, use `fieldLabelClassName` and
-  `fieldHintClassName`.
-- The fields of a form are 16 px apart (`gap-4`). A label, its control and its hint are 6 px
+  `legend`, or a label that is not a `Field`'s, use `fieldLabelClassName`.
+- A field carries no help text: no sentence under it, in its placeholder or in a tooltip that
+  explains how the app works (`packages/dispatch/AGENTS.md`). The line under a field is its error
+  alone, and the control names it with `aria-describedby` and `aria-invalid`.
+- The fields of a form are 16 px apart (`gap-4`). A label, its control and its error are 8 px
   apart, which is `Field`'s own gap.
 - A checkbox or a radio keeps the native control: `<label className="flex items-center gap-2
   text-sm">` with the input first.
@@ -123,7 +132,8 @@ const id = useId();
 ```
 
 - The page title is 22 px semibold (`PageHeader`) and a section heading 15 px semibold
-  (`SectionHeader`). Body text is `text-sm`, and meta and labels are `text-xs` in the muted tone.
+  (`SectionHeader`). Each breaks inside a long word rather than widen the page. Body text is
+  `text-sm`, and meta and labels are `text-xs`.
 - `PageHeader` has 24 px under it and `SectionHeader` 12 px. Sections are 32 px apart
   (`space-y-8`), blocks inside a section 16 px (`space-y-4`), related rows 8 px (`space-y-2`)
   and items inside a row 8 px (`gap-2`). All spacing is a multiple of 4 px.
@@ -151,14 +161,17 @@ outside `theme/` fails `no-raw-colors.test.ts`. A pair of text and fill a page d
 
 ## Focus, hover, disabled
 
-- The focus ring is global (`styles.css`). Do not write a ring of your own unless the control
-  draws its focus somewhere else on purpose.
+- `styles.css` defines the focus colour, not a ring. `Button` and the fields draw the ring that
+  `SegmentedControl` and `SearchBox` draw (`focus-visible:ring-2` in `focusVisibleRing`), apart
+  from the field's rule, so an invalid field still shows its focus. Do not write another.
 - Disabled is each variant's own look. Do not add `opacity-50` to a `Button`.
 
 ## The new issue page is separate
 
 Controls drawn inside `NoTooltips` (the new issue page) keep that page's own approved palette and
-sizes. The shared components branch on `useTooltips()` for it. Leave those branches as they are.
+sizes. Some shared components branch on `useTooltips()` for it, such as `RefusableButton` and
+`SearchBox`. Leave those branches as they are. `Button`, `Field` and `Layout` do not branch: they
+draw the app's palette, so the new issue page does not use them.
 
 ## Do and don't
 
